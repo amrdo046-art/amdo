@@ -735,7 +735,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <h3 style="color:var(--accent)">➕ إضافة منتج لليستة</h3>
 <div class="grid">
 <div><label>الليستة *</label><select id="pli-list"></select></div>
-<div><label>كود المنتج</label><input type="text" id="pli-code" list="prod-codes-datalist" placeholder="اكتب الكود أو اختر" oninput="onListCodeInput()"></div>
+<div><label>🔍 كود / اسم المنتج</label><input type="text" id="pli-code" list="prod-codes-datalist" autocomplete="off" placeholder="اكتب الكود أو جزء من الاسم" oninput="onListCodeInput()"></div>
 <div><label>المنتج *</label><select id="pli-prod" onchange="onListProdChange()"></select></div>
 </div>
 <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-top:10px;">
@@ -1066,6 +1066,7 @@ document.getElementById('ret-prod').innerHTML = prOpts;
 document.getElementById('stk-prod').innerHTML = prOpts;
 document.getElementById('pt-product').innerHTML = prOpts;
 document.getElementById('pp-prod').innerHTML = prOpts;
+enhanceProductSelects();
 populateProductCodesDatalist();
 document.getElementById('del-pr-select').innerHTML = buildProductOptions(Array.from(new Set([...(db.products || []), ...Object.keys(db.productMap || {})])).sort(), false) || '<option value="">لا يوجد منتجات</option>';
 document.querySelectorAll('.pr-sel').forEach(el => { const v=el.value; el.innerHTML=prOpts; el.value=v; });
@@ -1136,8 +1137,12 @@ const code = str_(document.getElementById('pp-code').value);
 const cost = num_(document.getElementById('pp-cost').value);
 const margin = num_(document.getElementById('pp-margin').value);
 const price = num_(document.getElementById('pp-price').value);
+const dupC2 = code ? findDupCode_(code, name) : null;
+if (dupC2) return toast(`⚠️ الكود "${code}" موجود قبل كدا للمنتج "${dupC2}"`, true);
 showL();
 try {
+const dbDup2 = await dbCheckDup_('', code, name);
+if (dbDup2.code) { hideL(); return toast(`⚠️ الكود "${code}" موجود قبل كدا للمنتج "${dbDup2.code}"`, true); }
 const { error } = await withRetry(() => sb.from('products').upsert({
 name, code: code || null, price, cost, margin_percent: margin, updated_at: new Date().toISOString()
 }, { onConflict: 'name' }));
@@ -1146,6 +1151,83 @@ toast("تم حفظ بيانات المنتج بنجاح");
 await refreshDataOnly();
 } catch (e) { errH(e); }
 }
+/* ===== بحث المنتجات بالاسم أو الكود (الاتنين مع بعض) ===== */
+function normS_(v) { return normalizeArabicName(v); }
+function productSearchText_(n) { const c = (db.productMap[n] || {}).code || ''; return normS_(n + ' ' + c); }
+function filterProductSelect(selId, q, opts) {
+opts = opts || {};
+const sel = document.getElementById(selId);
+if (!sel) return null;
+const cur = sel.value;
+const nq = normS_(q);
+let list = db.products || [];
+if (nq) {
+const terms = nq.split(' ');
+list = list.filter(n => { const t = productSearchText_(n); return terms.every(x => t.includes(x)); });
+}
+sel.innerHTML = buildProductOptions(list, true);
+if (nq && sel.options.length) {
+sel.options[0].textContent = list.length ? (list.length > 1 ? `اختر (${list.length} نتيجة)` : 'اختر') : 'لا توجد نتائج';
+}
+let picked = null;
+if (cur && list.includes(cur)) { sel.value = cur; }
+else if (nq) {
+const exact = list.find(n => normS_((db.productMap[n] || {}).code || '') === nq || normS_(n) === nq);
+picked = exact || (list.length === 1 ? list[0] : null);
+if (picked) sel.value = picked;
+}
+if (picked && !opts.silent) sel.dispatchEvent(new Event('change'));
+return picked;
+}
+function enhanceProductSelects() {
+['inv-prod', 'stk-prod', 'ret-prod', 'pt-product', 'pp-prod'].forEach(id => {
+const sel = document.getElementById(id);
+if (!sel) return;
+let inp = sel.previousElementSibling;
+if (inp && inp.classList && inp.classList.contains('psearch')) { inp.value = ''; return; }
+inp = document.createElement('input');
+inp.type = 'text'; inp.className = 'psearch'; inp.autocomplete = 'off';
+inp.placeholder = '🔍 ابحث بالاسم أو الكود'; inp.style.marginBottom = '6px';
+inp.addEventListener('input', () => filterProductSelect(id, inp.value));
+sel.parentNode.insertBefore(inp, sel);
+});
+}
+/* ===== منع تكرار اسم/كود المنتج ===== */
+function findDupName_(name) {
+const n = normS_(name);
+const all = new Set([...(db.products || []), ...Object.keys(db.productMap || {})]);
+for (const x of all) { if (normS_(x) === n) return x; }
+return null;
+}
+function findDupCode_(code, exceptName) {
+const c = str_(code).toLowerCase();
+if (!c) return null;
+for (const nm of Object.keys(db.productMap || {})) {
+if (exceptName && nm === exceptName) continue;
+if (str_(db.productMap[nm].code).toLowerCase() === c) return nm;
+}
+return null;
+}
+async function dbCheckDup_(name, code, exceptName) {
+const out = { name: null, code: null };
+try {
+if (name) {
+const r1 = await sb.from('products').select('name').eq('name', name).limit(1);
+if (r1.data && r1.data.length) out.name = r1.data[0].name;
+else {
+const r2 = await sb.from('inventory').select('product_name').eq('product_name', name).limit(1);
+if (r2.data && r2.data.length) out.name = r2.data[0].product_name;
+}
+}
+if (code) {
+let q = sb.from('products').select('name,code').eq('code', code);
+if (exceptName) q = q.neq('name', exceptName);
+const r3 = await q.limit(1);
+if (r3.data && r3.data.length) out.code = r3.data[0].name;
+}
+} catch (e) {}
+return out;
+}
 function addProductRow() {
 rCnt++;
 const d = document.createElement('div');
@@ -1153,8 +1235,8 @@ d.className = 'row-item'; d.id = `r-${rCnt}`;
 const prOpts = buildProductOptions(db.products, true);
 d.innerHTML = `
 <div>
-<label>كود / اسم المنتج</label>
-<input type="text" id="code-${rCnt}" list="prod-codes-datalist" placeholder="اكتب الكود أو دوّر بالاسم" oninput="onProductCodeInput(${rCnt})" style="margin-bottom:6px;">
+<label>🔍 ابحث بالاسم أو الكود</label>
+<input type="text" id="code-${rCnt}" list="prod-codes-datalist" autocomplete="off" placeholder="اكتب جزء من الاسم أو الكود" oninput="onProductCodeInput(${rCnt})" style="margin-bottom:6px;">
 <select id="pr-${rCnt}" class="pr-sel" onchange="onProductSelect(${rCnt})">${prOpts}</select>
 </div>
 <div><label>كرتونة</label><input type="number" id="c-${rCnt}" value="0" min="0" oninput="calcTotals()"></div>
@@ -1170,11 +1252,9 @@ if (p && p.price > 0) document.getElementById(`prc-${id}`).value = p.price;
 }
 function onProductCodeInput(id) {
 const typed = str_(document.getElementById(`code-${id}`).value);
-if (!typed) return;
-const match = Object.keys(db.productMap).find(name => db.productMap[name].code && db.productMap[name].code === typed);
-if (match) {
-document.getElementById(`pr-${id}`).value = match;
-fillPriceForRow(id, match);
+const picked = filterProductSelect(`pr-${id}`, typed, { silent: true });
+if (picked) {
+fillPriceForRow(id, picked);
 calcTotals();
 }
 }
@@ -2751,8 +2831,15 @@ const cost = num_(document.getElementById('new-pr-cost').value);
 const margin = num_(document.getElementById('new-pr-margin').value);
 const price = num_(document.getElementById('new-pr-price').value);
 if (!name) return;
+const dupN = findDupName_(name);
+if (dupN) return toast(`⚠️ اسم المنتج "${dupN}" موجود قبل كدا`, true);
+const dupC = code ? findDupCode_(code) : null;
+if (dupC) return toast(`⚠️ الكود "${code}" موجود قبل كدا للمنتج "${dupC}"`, true);
 showL();
 try {
+const dbDup = await dbCheckDup_(name, code, null);
+if (dbDup.name) { hideL(); return toast(`⚠️ اسم المنتج "${dbDup.name}" موجود قبل كدا`, true); }
+if (dbDup.code) { hideL(); return toast(`⚠️ الكود "${code}" موجود قبل كدا للمنتج "${dbDup.code}"`, true); }
 const timestamp = new Date().toISOString();
 const rows = db.warehouses.map(w => ({
 warehouse_name: w.name, product_name: name,
@@ -3054,12 +3141,10 @@ document.getElementById('pli-code').value = (p && p.code) || '';
 document.getElementById('pli-price').value = p ? num_(p.price) : 0;
 }
 function onListCodeInput() {
-const typed = str_(document.getElementById('pli-code').value).toLowerCase();
-if (!typed) return;
-const match = Object.keys(db.productMap).find(n => db.productMap[n].code && String(db.productMap[n].code).toLowerCase() === typed);
+const typed = str_(document.getElementById('pli-code').value);
+const match = filterProductSelect('pli-prod', typed, { silent: true });
 if (match) {
-document.getElementById('pli-prod').value = match;
-document.getElementById('pli-price').value = num_(db.productMap[match].price);
+document.getElementById('pli-price').value = num_((db.productMap[match] || {}).price);
 }
 }
 async function fetchAllRows_(buildQuery) {
@@ -3078,7 +3163,7 @@ return all;
 function buildProductsReportHTML(rows, meta, mode) {
 const fmt = n => (Math.round(num_(n) * 100) / 100).toString();
 const tot = rows.reduce((a, r) => ({ sc: a.sc + r.stockC, sp: a.sp + r.stockP, oc: a.oc + r.soldC, op: a.op + r.soldP }), { sc: 0, sp: 0, oc: 0, op: 0 });
-const body = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.code || '-')}</td><td style="text-align:right">${esc(r.name)}</td><td>${fmt(r.stockC)}</td><td>${fmt(r.stockP)}</td><td>${fmt(r.soldC)}</td><td>${fmt(r.soldP)}</td></tr>`).join('');
+const body = rows.map((r, i) => `<tr data-k="${esc(r.name)}"><td>${i + 1}</td><td>${esc(r.code || '-')}</td><td style="text-align:right">${esc(r.name)}</td><td>${fmt(r.stockC)}</td><td>${fmt(r.stockP)}</td><td>${fmt(r.soldC)}</td><td>${fmt(r.soldP)}</td></tr>`).join('');
 const dateStr = new Date().toLocaleDateString('ar-EG');
 const fname = 'تقرير_المنتجات_' + new Date().toISOString().slice(0, 10);
 return `<!DOCTYPE html>
@@ -3106,11 +3191,15 @@ th { background: #eee; }
 tfoot td { background: #f3f3f3; font-weight: bold; }
 tr { page-break-inside: avoid; }
 thead { display: table-header-group; }
-@media print { .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } }
+@media print { .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } }
+body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdfmode .noprint { display: none !important; }
+.cbox { width: 34px; height: 26px; padding: 0; border: 1px solid #999; border-radius: 4px; cursor: pointer; background: none; }
+.cx { border: none; background: #eee; border-radius: 4px; margin-right: 4px; padding: 3px 7px; cursor: pointer; font-size: 12px; }
 </style>
 </head>
 <body>
-<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button></div>
+<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">🎨 اختار لون لأي سطر (✕ لإزالته) ثم اضغط طباعة أو PDF</span></div>
 <div class="wrap" id="report-content">
 <div class="header">
 <h1>أبو يونس</h1>
@@ -3121,20 +3210,37 @@ thead { display: table-header-group; }
 </div>
 <p class="date">التاريخ: ${esc(dateStr)} — المخزن: ${esc(meta.wh)} — فترة المبيعات: ${esc(meta.period)}</p>
 </div>
-<table><thead><tr><th rowspan="2">م</th><th rowspan="2">الكود</th><th rowspan="2">المنتج</th><th colspan="2">الرصيد المتاح</th><th colspan="2">العدد المباع</th></tr><tr><th>كرتونة</th><th>قطعة</th><th>كرتونة</th><th>قطعة</th></tr></thead>
+<table><thead><tr><th rowspan="2">م</th><th rowspan="2">الكود</th><th rowspan="2">المنتج</th><th colspan="2">الرصيد المتاح</th><th colspan="2">العدد المباع</th><th rowspan="2" class="noprint">لون</th></tr><tr><th>كرتونة</th><th>قطعة</th><th>كرتونة</th><th>قطعة</th></tr></thead>
 <tbody>${body}</tbody>
-<tfoot><tr><td colspan="3">الإجمالي (${rows.length} منتج)</td><td>${fmt(tot.sc)}</td><td>${fmt(tot.sp)}</td><td>${fmt(tot.oc)}</td><td>${fmt(tot.op)}</td></tr></tfoot></table>
+<tfoot><tr><td colspan="3">الإجمالي (${rows.length} منتج)</td><td>${fmt(tot.sc)}</td><td>${fmt(tot.sp)}</td><td>${fmt(tot.oc)}</td><td>${fmt(tot.op)}</td><td class="noprint"></td></tr></tfoot></table>
 </div>
 <script>
 function downloadPDF() {
 var el = document.getElementById('report-content');
 var opt = { margin: [10, 10, 10, 10], filename: '${fname}.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true }, pagebreak: { mode: ['css', 'legacy'] } };
 var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-ready.then(function () { return html2pdf().set(opt).from(el).save(); }).catch(function (err) { alert('خطأ: ' + err.message); });
+ready.then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).then(function () { document.body.classList.remove('pdfmode'); }).catch(function (err) { document.body.classList.remove('pdfmode'); alert('خطأ: ' + err.message); });
 }
-window.addEventListener('load', function () {
-setTimeout(function () { ${mode === 'pdf' ? 'downloadPDF()' : 'window.print()'}; }, 1200);
+var RC_KEY = 'rowcolors_report';
+var saved = {};
+try { saved = JSON.parse(localStorage.getItem(RC_KEY) || '{}'); } catch (e) {}
+function persist() { try { localStorage.setItem(RC_KEY, JSON.stringify(saved)); } catch (e) {} }
+function paint(tr, color) {
+Array.prototype.forEach.call(tr.children, function (td) { if (!td.classList.contains('noprint')) td.style.backgroundColor = color || ''; });
+}
+function initColors() {
+Array.prototype.forEach.call(document.querySelectorAll('tbody tr[data-k]'), function (tr) {
+var k = tr.getAttribute('data-k');
+var td = document.createElement('td'); td.className = 'noprint'; td.style.whiteSpace = 'nowrap';
+var inp = document.createElement('input'); inp.type = 'color'; inp.className = 'cbox'; inp.value = saved[k] || '#ffff99';
+var x = document.createElement('button'); x.textContent = '✕'; x.title = 'إزالة اللون'; x.className = 'cx';
+inp.addEventListener('input', function () { saved[k] = inp.value; paint(tr, inp.value); persist(); });
+x.addEventListener('click', function () { delete saved[k]; paint(tr, ''); persist(); });
+td.appendChild(inp); td.appendChild(x); tr.appendChild(td);
+if (saved[k]) paint(tr, saved[k]);
 });
+}
+initColors();
 <\/script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script>
 </body>
@@ -3236,7 +3342,7 @@ hideL();
 }
 function buildListPageHTML(listName, rows, mode) {
 const hasQty = rows.some(r => num_(r.qty) > 0);
-const body = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td style="text-align:right">${esc(r.product_name)}</td><td>${num_(r.price).toFixed(2)}</td>${hasQty ? `<td>${num_(r.qty)}</td>` : ''}</tr>`).join('');
+const body = rows.map((r, i) => `<tr data-k="${esc(r.product_name)}"><td>${i + 1}</td><td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td style="text-align:right">${esc(r.product_name)}</td><td>${num_(r.price).toFixed(2)}</td>${hasQty ? `<td>${num_(r.qty)}</td>` : ''}</tr>`).join('');
 const dateStr = new Date().toLocaleDateString('ar-EG');
 const fname = ('ليستة_' + listName).replace(/[\\/:*?"<>|\s]+/g, '_');
 return `<!DOCTYPE html>
@@ -3262,11 +3368,15 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13p
 th, td { border: 1px solid #000; padding: 7px 6px; }
 th { background: #eee; }
 tr { page-break-inside: avoid; }
-@media print { .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } }
+@media print { .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } }
+body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdfmode .noprint { display: none !important; }
+.cbox { width: 34px; height: 26px; padding: 0; border: 1px solid #999; border-radius: 4px; cursor: pointer; background: none; }
+.cx { border: none; background: #eee; border-radius: 4px; margin-right: 4px; padding: 3px 7px; cursor: pointer; font-size: 12px; }
 </style>
 </head>
 <body>
-<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button></div>
+<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">🎨 اختار لون لأي سطر (✕ لإزالته) ثم اضغط طباعة أو PDF</span></div>
 <div class="wrap" id="list-content">
 <div class="header">
 <h1>أبو يونس</h1>
@@ -3277,18 +3387,35 @@ tr { page-break-inside: avoid; }
 </div>
 <p class="date">التاريخ: ${esc(dateStr)}</p>
 </div>
-<table><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>السعر</th>${hasQty ? '<th>العدد</th>' : ''}</tr></thead><tbody>${body}</tbody></table>
+<table><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>السعر</th>${hasQty ? '<th>العدد</th>' : ''}<th class="noprint">لون</th></tr></thead><tbody>${body}</tbody></table>
 </div>
 <script>
 function downloadPDF() {
 var el = document.getElementById('list-content');
 var opt = { margin: [10, 10, 10, 10], filename: '${fname}.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true } };
 var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-ready.then(function () { return html2pdf().set(opt).from(el).save(); }).catch(function (err) { alert('خطأ: ' + err.message); });
+ready.then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).then(function () { document.body.classList.remove('pdfmode'); }).catch(function (err) { document.body.classList.remove('pdfmode'); alert('خطأ: ' + err.message); });
 }
-window.addEventListener('load', function () {
-setTimeout(function () { ${mode === 'pdf' ? 'downloadPDF()' : 'window.print()'}; }, 1200);
+var RC_KEY = 'rowcolors_list_${esc(String((rows[0] || {}).list_id))}';
+var saved = {};
+try { saved = JSON.parse(localStorage.getItem(RC_KEY) || '{}'); } catch (e) {}
+function persist() { try { localStorage.setItem(RC_KEY, JSON.stringify(saved)); } catch (e) {} }
+function paint(tr, color) {
+Array.prototype.forEach.call(tr.children, function (td) { if (!td.classList.contains('noprint')) td.style.backgroundColor = color || ''; });
+}
+function initColors() {
+Array.prototype.forEach.call(document.querySelectorAll('tbody tr[data-k]'), function (tr) {
+var k = tr.getAttribute('data-k');
+var td = document.createElement('td'); td.className = 'noprint'; td.style.whiteSpace = 'nowrap';
+var inp = document.createElement('input'); inp.type = 'color'; inp.className = 'cbox'; inp.value = saved[k] || '#ffff99';
+var x = document.createElement('button'); x.textContent = '✕'; x.title = 'إزالة اللون'; x.className = 'cx';
+inp.addEventListener('input', function () { saved[k] = inp.value; paint(tr, inp.value); persist(); });
+x.addEventListener('click', function () { delete saved[k]; paint(tr, ''); persist(); });
+td.appendChild(inp); td.appendChild(x); tr.appendChild(td);
+if (saved[k]) paint(tr, saved[k]);
 });
+}
+initColors();
 <\/script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script>
 </body>
