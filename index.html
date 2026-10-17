@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>النظام الشامل</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
 :root { --bg: #0d1117; --surface: #161b22; --border: #30363d; --accent: #c8a45a; --accent2: #e8c47a; --text: #e6edf3; --muted: #8b949e; --success: #3fb950; --danger: #f85149; }
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
@@ -841,7 +841,7 @@ if (!data || data.length === 0) {
 throw new Error('تعذر حذف ' + itemLabel + ' فعلياً من قاعدة البيانات. راجع صلاحيات DELETE لهذا الجدول في Supabase.');
 }
 }
-async function withRetry(fn, { retries = 3, baseDelay = 600 } = {}) {
+async function withRetry(fn, { retries = 2, baseDelay = 400 } = {}) {
 let lastErr = null;
 for (let attempt = 0; attempt <= retries; attempt++) {
 try {
@@ -927,10 +927,20 @@ const { data: { session } } = await sb.auth.getSession();
 if (session) { showL(); await establishSession(session); }
 } catch (e) { hideL(); }
 });
-async function refreshDataOnly() {
+async function refreshDataOnly(opts = {}) {
 showL();
-try { await loadInitialData(); refreshUI(); loadLowStockAlerts(); hideL(); }
-catch (e) { errH(e); }
+try {
+const jobs = [];
+if (opts.static) jobs.push(loadStatic());
+if (opts.clients === true) jobs.push(loadClients());
+else if (typeof opts.clients === 'string') jobs.push(refreshOneClient(opts.clients));
+await Promise.all(jobs);
+if (opts.static) refreshUI();
+else if (opts.clients) refreshClientsUI();
+loadLastInvAddition();
+scheduleAlerts();
+hideL();
+} catch (e) { errH(e); }
 }
 function mapSaleRow(s) {
 return {
@@ -960,7 +970,7 @@ try {
 const { error } = await withRetry(() => sb.rpc('rpc_undo_return', { p_group_id: groupId }));
 if (error) throw new Error(error.message || "فشل التراجع عن المرتجع");
 toast("تم التراجع عن المرتجع وإرجاع الأرصدة بنجاح");
-await refreshDataOnly();
+await refreshDataOnly({ clients: true });
 if (afterFn) await afterFn();
 else hideL();
 } catch (e) { errH(e); }
@@ -984,60 +994,77 @@ const start = new Date(dt + 'T00:00:00');
 const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 return { startISO: start.toISOString(), endISO: end.toISOString() };
 }
-/* ✅ التعديل 3: تصفية القيم السالبة تلقائياً عند التحميل */
-async function loadInitialData() {
-const { data: warehouses, error: whErr } = await withRetry(() => sb.from('warehouses').select('id,name').order('id'));
-if (whErr) throw whErr;
-const { data: mainInv, error: invErr } = await withRetry(() => sb.from('inventory').select('product_name').eq('warehouse_name', MAIN_WH));
-if (invErr) throw invErr;
-const { data: clients, error: clErr } = await withRetry(() => sb.from('clients').select('name,total_purchases,debt,first_date,phone,governorate,agent').order('name'));
-if (clErr) throw clErr;
-db.role = CURRENT_ROLE;
-db.warehouses = warehouses || [];
-db.products = (mainInv || []).map(r => r.product_name);
-// ✅ تصفية تلقائية: لا قيم سالبة في الذاكرة
-db.clients = (clients || []).map(c => ({
-name: c.name, totalPurchases: Math.max(0, num_(c.total_purchases)), debt: Math.max(0, num_(c.debt)), firstDate: c.first_date,
-phone: c.phone || '', governorate: c.governorate || '', agent: c.agent || ''
-}));
-db.sales = []; db.returns = []; db.productMap = {};
-try {
-const { data: products, error: prErr } = await withRetry(() => sb.from('products').select('name,code,price,cost,margin_percent'));
-if (prErr) throw prErr;
-(products || []).forEach(p => {
+const CLIENT_COLS = 'name,total_purchases,debt,first_date,phone,governorate,agent';
+function mapClient(c) {
+return { name: c.name, totalPurchases: Math.max(0, num_(c.total_purchases)), debt: Math.max(0, num_(c.debt)),
+firstDate: c.first_date, phone: c.phone || '', governorate: c.governorate || '', agent: c.agent || '' };
+}
+async function loadStatic() {
+const [whR, invR, prR] = await Promise.all([
+withRetry(() => sb.from('warehouses').select('id,name').order('id')),
+withRetry(() => sb.from('inventory').select('product_name').eq('warehouse_name', MAIN_WH)),
+withRetry(() => sb.from('products').select('name,code,price,cost,margin_percent'))
+]);
+if (whR.error) throw whR.error;
+if (invR.error) throw invR.error;
+db.warehouses = whR.data || [];
+db.products = (invR.data || []).map(r => r.product_name);
+db.productMap = {};
+if (!prR.error) (prR.data || []).forEach(p => {
 db.productMap[p.name] = { code: p.code || '', price: num_(p.price), cost: num_(p.cost), margin: num_(p.margin_percent) };
 });
-} catch (e) {}
+db._expLoaded = false;
 }
+async function loadClients() {
+const { data, error } = await withRetry(() => sb.from('clients').select(CLIENT_COLS).order('name'));
+if (error) throw error;
+db.clients = (data || []).map(mapClient);
+}
+async function refreshOneClient(name) {
+const { data, error } = await withRetry(() => sb.from('clients').select(CLIENT_COLS).eq('name', name).maybeSingle());
+if (error) throw error;
+const i = db.clients.findIndex(c => c.name === name);
+if (!data) { if (i >= 0) db.clients.splice(i, 1); return; }
+const m = mapClient(data);
+if (i >= 0) db.clients[i] = m;
+else { db.clients.push(m); db.clients.sort((a, b) => a.name.localeCompare(b.name, 'ar')); }
+}
+async function loadInitialData() {
+db.role = CURRENT_ROLE;
+db.sales = []; db.returns = [];
+await Promise.all([loadStatic(), loadClients()]);
+}
+let _alertT = null;
+function scheduleAlerts() { clearTimeout(_alertT); _alertT = setTimeout(loadLowStockAlerts, 1200); }
 async function loadLowStockAlerts() {
 try {
-const { data, error } = await sb.from('low_stock_items').select('warehouse_name,product_name,carton,piece,min_alert,total_qty').order('total_qty', { ascending: true }).limit(50);
+const { count, error } = await sb.from('low_stock_items').select('*', { count: 'exact', head: true });
 const badge = document.getElementById('notif-badge');
-if (error) {
-document.getElementById('notif-list').innerHTML = '<p style="color:var(--muted); font-size:12px;">تنبيهات المخزون غير متاحة</p>';
-badge.style.display = 'none';
-return;
+if (error) { badge.style.display = 'none'; return; }
+if (count > 0) { badge.textContent = count > 99 ? '99+' : String(count); badge.style.display = 'flex'; }
+else badge.style.display = 'none';
+if (notifPanelOpen) renderLowStockList();
+} catch (e) {}
 }
+async function renderLowStockList() {
+const box = document.getElementById('notif-list');
+box.textContent = 'جاري التحميل...';
+try {
+const { data, error } = await sb.from('low_stock_items')
+.select('warehouse_name,product_name,carton,piece,min_alert').order('total_qty', { ascending: true }).limit(50);
+if (error) { box.innerHTML = '<p style="color:var(--muted); font-size:12px;">تنبيهات المخزون غير متاحة</p>'; return; }
 const rows = data || [];
-if (rows.length) {
-badge.textContent = rows.length > 99 ? '99+' : String(rows.length);
-badge.style.display = 'flex';
-} else {
-badge.style.display = 'none';
-}
-document.getElementById('notif-list').innerHTML = rows.length
+box.innerHTML = rows.length
 ? rows.map(r => `<div class="notif-item">📦 <b>${esc(r.product_name)}</b> — 🏭 ${esc(r.warehouse_name)}<br>الرصيد: ${num_(r.carton)}ك / ${num_(r.piece)}ق (الحد: ${num_(r.min_alert)})</div>`).join('')
 : '<p style="color:var(--muted); font-size:12px; text-align:center;">لا يوجد أصناف وصلت للحد الأدنى 👍</p>';
-} catch (e) {
-document.getElementById('notif-list').innerHTML = '<p style="color:var(--muted); font-size:12px;">تعذر تحميل التنبيهات</p>';
-}
+} catch (e) { box.innerHTML = '<p style="color:var(--muted); font-size:12px;">تعذر تحميل التنبيهات</p>'; }
 }
 let notifPanelOpen = false;
 function toggleNotifPanel() {
 const panel = document.getElementById('notif-panel');
 notifPanelOpen = !notifPanelOpen;
 panel.classList.toggle('open', notifPanelOpen);
-if (notifPanelOpen) loadLowStockAlerts();
+if (notifPanelOpen) renderLowStockList();
 }
 document.addEventListener('click', (e) => {
 const wrap = document.getElementById('notif-bell-wrap');
@@ -1075,12 +1102,7 @@ populateAgentsDatalist();
 loadLastInvAddition();
 const invDateEl = document.getElementById('s-invoice-date');
 if (invDateEl && !invDateEl.value) invDateEl.value = nowLocalInputValue();
-if (db.role === "admin") {
-updateTotalDebt();
-buildClientsTable();
-buildToday();
-populateYears();
-}
+if (db.role === "admin") { refreshClientsUI(); populateYears(); }
 if (rCnt === 0) addProductRow();
 const nowY = new Date().getFullYear();
 ['sup-search-year-month', 'sup-search-year'].forEach(id => {
@@ -1090,14 +1112,22 @@ if (el && !el.value) el.value = nowY;
 const supMonthEl = document.getElementById('sup-search-month');
 if (supMonthEl) supMonthEl.value = String(new Date().getMonth() + 1);
 }
+function refreshClientsUI() {
+const dl = document.getElementById('clients-datalist');
+if (dl) dl.innerHTML = db.clients.map(c => `<option value="${esc(c.name)}"></option>`).join('');
+if (db.role === 'admin') {
+updateTotalDebt();
+if (document.getElementById('tab-clients').classList.contains('active')) buildClientsTable();
+}
+}
 function switchTab(t, btn) {
 document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
 document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
 document.getElementById('tab-' + t).classList.add('active');
 btn.classList.add('active');
-if (t === 'clients') updateTotalDebt();
+if (t === 'clients') { updateTotalDebt(); buildClientsTable(); }
 if (t === 'today') buildToday();
-if (t === 'expenses') loadExpensesTabData();
+if (t === 'expenses') loadExpensesTabData(false);
 // ✅ التعديل 4: إزالة استدعاء loadInvoicesForReturns
 }
 function switchReturnSubTab(tabId, btn) {
@@ -1148,7 +1178,7 @@ name, code: code || null, price, cost, margin_percent: margin, updated_at: new D
 }, { onConflict: 'name' }));
 if (error) throw error;
 toast("تم حفظ بيانات المنتج بنجاح");
-await refreshDataOnly();
+await refreshDataOnly({ static: true });
 } catch (e) { errH(e); }
 }
 /* ===== بحث المنتجات بالاسم أو الكود (الاتنين مع بعض) ===== */
@@ -1378,8 +1408,9 @@ document.getElementById('s-discount').value = '0';
 document.getElementById('s-invoice-date').value = nowLocalInputValue();
 hideClientWarning();
 calcTotals();
+const wasEdit = !!pendingEditSaleIds;
 pendingEditSaleIds = null;
-await refreshDataOnly();
+await refreshDataOnly({ clients: wasEdit ? true : client });
 renderLastInvoiceActions();
 notifyClientsBalanceDirty();
 /* ✅ تحديث جدول عرض الفواتير المفتوح حاليًا (لو موجود) عشان تظهر التعديلات فورًا بدل ما يفضل البحث القديم ظاهر */
@@ -1761,7 +1792,7 @@ showL();
 let res = [];
 try {
 const { startISO, endISO } = dayRangeISO(dt);
-const { data, error } = await withRetry(() => sb.from('sales').select('id,created_at,client_name,governorate,phone,agent,warehouse_name,product_name,carton,piece,price,line_due,total_invoice,paid,invoice_debt,discount,invoice_group_id').gte('created_at', startISO).lt('created_at', endISO).order('created_at', { ascending: false }).limit(2000));
+const { data, error } = await withRetry(() => sb.from('sales').select('id,created_at,client_name,governorate,phone,agent,warehouse_name,product_name,carton,piece,price,line_due,total_invoice,paid,invoice_debt,discount,invoice_group_id').gte('created_at', startISO).lt('created_at', endISO).order('created_at', { ascending: false }).limit(1000));
 if (error) throw error;
 res = (data || []).map(mapSaleRow);
 } catch (e) { hideL(); return errH(e); }
@@ -2024,7 +2055,7 @@ p_sale_ids: ids
 }));
 if (delErr) throw new Error(delErr.message || "فشل حذف الفاتورة");
 toast("✅ تم حذف الفاتورة وإرجاع الكميات للمخزن بنجاح");
-await refreshDataOnly();
+await refreshDataOnly({ clients: group.client });
 if (currentInvoiceRefreshFn) currentInvoiceRefreshFn(); else searchDate();
 notifyClientsBalanceDirty();
 } catch (e) { errH(e); }
@@ -2047,7 +2078,7 @@ if (whErr) throw whErr;
 assertDeleted(whData, "المخزن");
 toast("تم حذف المخزن بنجاح");
 closeModal('modal-delwh');
-await refreshDataOnly();
+await refreshDataOnly({ static: true });
 } catch (e) { errH(e); }
 }
 async function deleteProduct() {
@@ -2066,11 +2097,11 @@ const total = data ? Object.values(data).reduce((x, y) => x + num_(y), 0) : 0;
 if (!total) throw new Error('المنتج مش موجود في أي جدول.');
 toast("تم حذف المنتج نهائياً من كل مكان");
 closeModal('modal-delprod');
-await refreshDataOnly();
+await refreshDataOnly({ static: true });
 loadLowStockAlerts();
 } catch (e) { errH(e); }
 }
-const BALANCE_SYNC_MIN_INTERVAL_MS = 180000;
+const BALANCE_SYNC_MIN_INTERVAL_MS = 300000;
 let _balanceSyncLock = false;
 let _balanceSyncQueued = false;
 let _balanceSyncTimer = null;
@@ -2102,26 +2133,15 @@ if (_balanceSyncQueued) { _balanceSyncQueued = false; runClientsBalanceSync(); }
 /* ✅ التعديل 3: تصفية تلقائية للقيم السالبة عند المزامنة */
 async function silentSyncClientsData() {
 try {
-const { data: clients, error } = await withRetry(() => sb.from('clients').select('name,total_purchases,debt,first_date,phone,governorate,agent').order('name'));
-if (error) throw error;
-db.clients = (clients || []).map(c => ({
-name: c.name, totalPurchases: Math.max(0, num_(c.total_purchases)), debt: Math.max(0, num_(c.debt)), firstDate: c.first_date,
-phone: c.phone || '', governorate: c.governorate || '', agent: c.agent || ''
-}));
-const clDatalist = document.getElementById('clients-datalist');
-if (clDatalist) clDatalist.innerHTML = db.clients.map(c => `<option value="${esc(c.name)}"></option>`).join('');
-if (db.role === 'admin' && document.getElementById('total-clients-debt')) {
-updateTotalDebt();
-if (document.getElementById('tab-clients').classList.contains('active')) buildClientsTable();
-}
+await loadClients();
+refreshClientsUI();
 if (currentClientSearched) {
 const c = db.clients.find(x => x.name === currentClientSearched);
 if (c) {
 currentClientDebt = Math.max(0, c.debt);
-const spendEl = document.getElementById('c-total-spend');
-const debtEl = document.getElementById('c-debt');
-if (spendEl) spendEl.textContent = c.totalPurchases.toFixed(2);
-if (debtEl) debtEl.textContent = currentClientDebt.toFixed(2);
+const s = document.getElementById('c-total-spend'), d = document.getElementById('c-debt');
+if (s) s.textContent = c.totalPurchases.toFixed(2);
+if (d) d.textContent = currentClientDebt.toFixed(2);
 }
 }
 } catch (e) {}
@@ -2218,7 +2238,7 @@ try { await sb.from('payments_log').update({ client_name: newName }).eq('client_
 toast("تم تعديل اسم العميل بنجاح");
 cancelEditClientName();
 currentClientSearched = newName;
-await refreshDataOnly();
+await refreshDataOnly({ clients: true });
 document.getElementById('c-search-input').value = newName;
 searchClient();
 } catch (e) { errH(e); }
@@ -2324,7 +2344,7 @@ const { error } = await withRetry(() => sb.rpc('rpc_register_payment', { p_clien
 if (error) throw new Error(error.message || "فشل تسجيل الدفعة");
 try { await withRetry(() => sb.from('payments_log').insert({ client_name: currentClientSearched, amount })); } catch (logErr) {}
 toast("تم تسجيل الدفعة بنجاح");
-await refreshDataOnly();
+await refreshDataOnly({ clients: currentClientSearched });
 document.getElementById('c-search-input').value = currentClientSearched;
 searchClient();
 notifyClientsBalanceDirty();
@@ -2340,7 +2360,7 @@ try {
 const { error } = await withRetry(() => sb.from('clients').update({ debt: newDebt }).eq('name', currentClientSearched));
 if (error) throw error;
 toast("تم تعديل المديونية بنجاح");
-await refreshDataOnly();
+await refreshDataOnly({ clients: currentClientSearched });
 document.getElementById('c-search-input').value = currentClientSearched;
 searchClient();
 } catch (e) { errH(e); }
@@ -2378,7 +2398,7 @@ toast("تم حذف العميل بنجاح");
 document.getElementById('c-profile').style.display = 'none';
 currentClientSearched = "";
 currentClientDebt = 0;
-await refreshDataOnly();
+await refreshDataOnly({ clients: name });
 notifyClientsBalanceDirty();
 } catch (e) { errH(e); }
 }
@@ -2706,7 +2726,7 @@ console.error(`فشل إدراج صف من ${table}:`, singleRow, singleErr);
 }
 loadingEl.textContent = 'جاري المعالجة...';
 toast('✅ تمت الاستعادة بنجاح');
-await refreshDataOnly();
+await refreshDataOnly({ static: true, clients: true });
 notifyClientsBalanceDirty();
 } catch (e) {
 errH(e);
@@ -2814,7 +2834,7 @@ if (iErr) throw iErr;
 }
 closeModal('modal-wh');
 document.getElementById('new-wh').value = '';
-await refreshDataOnly();
+await refreshDataOnly({ static: true });
 } catch (e) { errH(e); }
 }
 function autoCalcNewProdPrice() {
@@ -2863,7 +2883,7 @@ document.getElementById('new-pr-p').value = '';
 document.getElementById('new-pr-cost').value = '0';
 document.getElementById('new-pr-margin').value = '0';
 document.getElementById('new-pr-price').value = '0';
-await refreshDataOnly();
+await refreshDataOnly({ static: true });
 } catch (e) { errH(e); }
 }
 async function saveCust() {
@@ -2880,7 +2900,7 @@ if (error) throw error;
 closeModal('modal-cust');
 document.getElementById('new-cu').value = '';
 document.getElementById('new-cu-d').value = '';
-await refreshDataOnly();
+await refreshDataOnly({ clients: name });
 } catch (e) { errH(e); }
 }
 db.routes = []; db.productLists = [];
@@ -2890,7 +2910,8 @@ document.querySelectorAll('#exp-sub-nav .nav-btn').forEach(b => b.classList.remo
 document.getElementById('expsub-' + t).style.display = 'block';
 btn.classList.add('active');
 }
-async function loadExpensesTabData() {
+async function loadExpensesTabData(force = true) {
+if (!force && db._expLoaded) return;
 showL();
 try {
 const { data: routes, error: rErr } = await withRetry(() => sb.from('routes').select('*').order('name'));
@@ -2912,6 +2933,7 @@ const nowY = new Date().getFullYear();
 const el = document.getElementById(id);
 if (el) el.innerHTML = Array.from({length:6}, (_,i) => nowY - i).map(y => `<option value="${y}">${y}</option>`).join('');
 });
+db._expLoaded = true;
 hideL();
 } catch (e) { errH(e); }
 }
@@ -3567,12 +3589,12 @@ try {
 const yearToUse = type === 'month' ? yearValMonth : yearVal;
 const { startISO, endISO } = periodRangeISO(type, dateVal, monthVal, yearToUse);
 let q = sb.from('inventory_log')
-.select('id,created_at,warehouse_name,product_name,carton_before,carton_after,carton_delta,piece_before,piece_after,piece_delta')
+.select('id,created_at,warehouse_name,product_name,carton_delta,piece_delta')
 .gte('created_at', startISO)
 .lt('created_at', endISO)
 .or('carton_delta.gt.0,piece_delta.gt.0')
 .order('created_at', { ascending: false })
-.limit(1000);
+.limit(300);
 if (warehouse) q = q.eq('warehouse_name', warehouse);
 if (product) q = q.ilike('product_name', `%${product}%`);
 if (productCode) {
@@ -3816,7 +3838,7 @@ document.getElementById('cret-search-date').value = '';
 cretSelectedInvoiceItems = [];
 cretSelectedInvoiceInfo = null;
 cretInvoicesList = [];
-await refreshDataOnly();
+await refreshDataOnly({ clients: client });
 if (typeof currentInvoiceRefreshFn === 'function') { try { await currentInvoiceRefreshFn(); } catch (refErr) {} }
 notifyClientsBalanceDirty();
 } catch (e) { errH(e); }
