@@ -3999,5 +3999,124 @@ notifyClientsBalanceDirty();
 } catch (e) { errH(e); }
 }
 </script>
+<style>
+:root{--bg:#F5F7FA;--surface:#fff;--border:#dde3ea;--accent:#079BAA;--accent2:#066772;--text:#1b2a3b;--muted:#4a5b6d;--danger:#b3261e;--success:#0a7a45;--navy:#102A48}
+body{background:var(--bg);color:var(--text);font-size:15px}
+.card{box-shadow:none;border-radius:10px}
+input,select{background:#fff;border-color:#B8C0C8;border-radius:6px}
+button{background:var(--navy);color:#fff;border-radius:6px}button:hover{background:#1b3d66}
+.btn-danger{background:var(--danger)}
+th{background:#eef2f6;color:var(--muted)}th,td{border-width:0 0 1px}
+table,.stat-box{background:#fff}.stat-val,h4{color:var(--navy)}
+#app{max-width:1500px}
+.nav .nav-btn{color:#dbe6f1;background:transparent;border:0;border-radius:6px;text-align:right}
+.nav .nav-btn.active{background:var(--accent);color:#fff;border:0}
+.nav{background:var(--navy);border:0;border-radius:10px;padding:10px}
+@media(min-width:721px){#app{padding-right:260px}.nav{position:fixed;top:0;right:0;bottom:0;width:240px;flex-direction:column;border-radius:0;overflow-y:auto}}
+.x-ov{position:fixed;inset:0;background:#0007;z-index:900;display:flex;align-items:center;justify-content:center;padding:12px}
+.x-box{background:#fff;border-radius:10px;padding:16px;width:100%;max-width:640px;max-height:90vh;display:flex;flex-direction:column}
+.x-list{overflow:auto;margin:8px 0}
+.x-it{display:grid;grid-template-columns:24px 1fr 80px 80px;gap:8px;align-items:center;border-bottom:1px solid var(--border);padding:4px}
+.x-it input{margin:0;padding:6px}.x-it input[type=checkbox],.x-all input{width:20px;height:20px}
+#x-print{position:fixed;bottom:16px;left:16px;width:auto;z-index:400;display:none}
+</style>
+<button id="x-print">🖨️ طباعة / PDF للشاشة</button>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+function picker(title,done){
+ const o=document.createElement('div');o.className='x-ov';
+ o.innerHTML=`<div class="x-box"><h4 style="margin:0">${title}</h4><input class="x-q" placeholder="بحث بالاسم أو الكود"><label class="x-all"><input type="checkbox"> تحديد الكل (الظاهر)</label><div class="x-list">${db.products.map((p,i)=>`<div class="x-it" data-i="${i}"><input type="checkbox"><span>${esc(productOptionLabel(p))}</span><input type="number" min="0" placeholder="كرتونة"><input type="number" min="0" placeholder="قطعة"></div>`).join('')}</div><button class="x-ok">إضافة المحدد</button><button class="x-no btn-danger">إلغاء</button></div>`;
+ document.body.appendChild(o);
+ const rows=[...o.querySelectorAll('.x-it')],q=s=>o.querySelector(s);
+ q('.x-q').oninput=e=>rows.forEach(r=>r.style.display=r.textContent.includes(e.target.value.trim())?'':'none');
+ q('.x-all input').onchange=e=>rows.forEach(r=>{if(r.style.display!=='none')r.firstElementChild.checked=e.target.checked});
+ rows.forEach(r=>r.querySelectorAll('[type=number]').forEach(n=>n.oninput=()=>{if(+n.value>0)r.firstElementChild.checked=true}));
+ q('.x-no').onclick=()=>o.remove();
+ q('.x-ok').onclick=()=>{const s=rows.filter(r=>r.firstElementChild.checked).map(r=>{const n=r.querySelectorAll('[type=number]');return{p:db.products[r.dataset.i],c:n[0].value||0,u:n[1].value||0}});if(!s.length)return toast('حدد صنف واحد على الأقل',true);o.remove();done(s)};
+}
+function btn(text,before,fn){if(!before)return;const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;before.parentNode.insertBefore(b,before)}
+btn('☑️ اختيار عدة أصناف مرة واحدة',$('products-container'),()=>picker('أصناف الفاتورة',s=>{
+ s.forEach(it=>{let sel=[...document.querySelectorAll('#products-container .pr-sel')].find(x=>!x.value);if(!sel){addProductRow();sel=$('pr-'+rCnt)}
+  const n=sel.id.split('-')[1];sel.value=it.p;onProductSelect(+n);$('c-'+n).value=it.c;$('p-'+n).value=it.u});
+ calcTotals();
+}));
+btn('☑️ توريد عدة أصناف مرة واحدة',document.querySelector('[onclick="submitInv()"]'),()=>picker('توريد للمخزن المختار',async s=>{
+ if(s.some(i=>+i.c<=0&&+i.u<=0))return toast('اكتب كمية لكل صنف محدد',true);
+ const wh=$('inv-wh').value,failed=[];
+ if(!confirm(`توريد ${s.length} صنف إلى ${wh}؟`))return;
+ for(const it of s){$('inv-wh').value=wh;$('inv-prod').value=it.p;$('inv-c').value=it.c;$('inv-p').value=it.u;await submitInv();
+  if($('inv-c').value!=='0'||$('inv-p').value!=='0')failed.push(it.p);$('inv-c').value=$('inv-p').value='0'}
+ alert(failed.length?'لم يتم توريد:\n'+failed.join('\n'):'تم توريد كل الأصناف');
+}));
+/* أدوات حذف العناصر داخل أي نافذة طباعة */
+function tools(w){
+ const d=w.document,undo=[];let on=false;
+ const bar=d.createElement('div');bar.id='rmbar';bar.setAttribute('data-html2canvas-ignore','');
+ bar.style.cssText='position:fixed;bottom:12px;left:12px;z-index:999;display:flex;gap:6px';
+ bar.innerHTML='<button>✂️ حذف عناصر</button><button>↩️ تراجع</button>';
+ const st=d.createElement('style');st.textContent='#rmbar button{padding:10px 14px;font:bold 14px Cairo,Tahoma;cursor:pointer}@media print{#rmbar{display:none!important}}';
+ d.head.appendChild(st);d.body.appendChild(bar);
+ const [t,u]=bar.children;
+ t.onclick=()=>{on=!on;t.textContent=on?'✅ تم (اضغط على أي سطر لحذفه)':'✂️ حذف عناصر';d.body.style.cursor=on?'crosshair':''};
+ u.onclick=()=>{const x=undo.pop();if(x)x[0].style.display=x[1]};
+ d.addEventListener('click',e=>{if(!on||e.target.closest('#rmbar,.toolbar'))return;
+  const el=e.target.closest('tr,li,p,h1,h2,h3,h4,h5,img,div');if(!el||el===d.body||el.querySelector('.toolbar'))return;
+  e.preventDefault();e.stopPropagation();undo.push([el,el.style.display]);el.style.display='none'},true);
+}
+const open0=window.open.bind(window);
+window.open=function(url,...a){const w=open0(url,...a);
+ if(w&&!url){let n=0;const t=setInterval(()=>{try{const d=w.document;if(d.readyState==='complete'&&d.body&&d.body.children.length){clearInterval(t);if(!d.getElementById('rmbar'))tools(w)}}catch(e){clearInterval(t)}if(++n>60)clearInterval(t)},250)}
+ return w};
+/* الفواتير تفتح معاينة أولاً (بدون طباعة تلقائية) */
+async function preview(g){if(!g)return;showL();const x=await fetchInvoiceExtra(g);hideL();const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);w.document.write(buildInvoicePageHTML(g,new Date(g.timestamp).toLocaleString('ar-EG'),x));w.document.close()}
+window.printInvoice=window.exportInvoicePDF=i=>preview(currentInvoiceGroups[i]);
+window.printLastInvoice=window.exportLastInvoicePDF=()=>preview(lastSubmittedInvoiceGroup);
+/* طباعة أي شاشة */
+$('x-print').onclick=()=>{
+ const src=document.querySelector('.panel.active'),c=src.cloneNode(true),from=src.querySelectorAll('input,select,textarea'),to=c.querySelectorAll('input,select,textarea');
+ to.forEach((el,i)=>{const f=from[i];el.replaceWith(f.type==='checkbox'?(f.checked?'✓':''):f.tagName==='SELECT'?(f.value?f.options[f.selectedIndex].text:''):f.value)});
+ c.querySelectorAll('button,script,datalist,.return-sub-panel:not(.active)').forEach(e=>e.remove());
+ const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
+ w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();
+ w.document.getElementById('pdf').onclick=()=>html2pdf().set({margin:8,filename:'تقرير.pdf',html2canvas:{scale:2}}).from(w.document.getElementById('c').outerHTML).save();
+};
+setInterval(()=>{$('x-print').style.display=$('app').offsetParent?'block':'none'},800);
+})();
+</script>
+<style>
+#app{padding-bottom:140px}
+@media(min-width:721px){.nav{margin:0}}
+#x-back{position:fixed;bottom:72px;left:16px;width:auto;z-index:400;display:none}
+#topbar>div{flex-wrap:wrap}
+@media(max-width:720px){
+body{overflow-x:hidden}
+#app{padding:8px 8px 140px}
+.nav{position:sticky;top:0;z-index:300;padding:6px;margin:0 0 10px;flex-direction:row;overflow-x:auto}
+.nav .nav-btn{width:auto;flex:0 0 auto}
+.grid,.grid-2{grid-template-columns:1fr}
+.card{padding:12px}
+.panel table{display:block;overflow-x:auto}
+input,select,textarea{font-size:16px;min-width:0}
+#topbar button{padding:8px;font-size:12px}
+#notif-panel{position:fixed;top:60px;left:8px;right:8px;width:auto}
+#x-print,#x-back{left:8px;font-size:12px;padding:8px 10px}
+#x-back{left:auto;right:8px;bottom:8px}#x-print{bottom:8px}
+.x-it{grid-template-columns:24px 1fr 62px 62px}
+}
+</style>
+<button id="x-back">⬅️ رجوع</button>
+<script>
+(function(){
+const app=document.getElementById('app'),back=document.getElementById('x-back');
+/* أقسام كانت خارج حاوية البرنامج بسبب إغلاق div زائد */
+document.querySelectorAll('body > .panel').forEach(p=>app.appendChild(p));
+const stack=[];let cur=document.querySelector('.nav-btn.active'),going=false;
+document.getElementById('nav-menu').addEventListener('click',e=>{const b=e.target.closest('.nav-btn');if(!b||b===cur)return;if(!going){stack.push(cur);history.pushState({x:stack.length},'')}cur=b;scrollTo(0,0)},true);
+window.addEventListener('popstate',()=>{const b=stack.pop();if(!b)return;going=true;b.click();going=false});
+back.onclick=()=>history.back();
+setInterval(()=>{back.style.display=app.offsetParent&&stack.length?'block':'none'},300);
+})();
+</script>
 </body>
 </html>
