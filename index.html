@@ -896,6 +896,7 @@ await sb.auth.signOut();
 throw new Error("هذا الحساب غير مفعّل الصلاحيات.");
 }
 CURRENT_ROLE = profile.role;
+{ const lb = document.getElementById("btn-loadsheet"); if (lb) lb.style.display = profile.role === "admin" ? "" : "none"; }
 CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
@@ -4096,6 +4097,57 @@ document.getElementById('nav-menu').addEventListener('click',e=>{const b=e.targe
 window.addEventListener('popstate',()=>{const b=stack.pop();if(!b)return;going=true;b.click();going=false});
 back.onclick=()=>history.back();
 setInterval(()=>{back.style.display=app.offsetParent&&stack.length?'block':'none'},300);
+})();
+</script>
+<style>
+.ld-it{display:grid;grid-template-columns:24px 1fr 70px 70px 85px;gap:6px;align-items:center;border-bottom:1px solid #dde3ea;padding:4px;font-size:13px}
+.ld-it input{margin:0;padding:6px;min-width:0}.ld-it input[type=checkbox]{width:20px;height:20px}
+@media(max-width:560px){.ld-it{grid-template-columns:24px 1fr 1fr 1fr}.ld-it span{grid-column:2/-1}.ld-it input:not([type=checkbox]):first-of-type{margin:0}.ld-it input[data-f=c]{grid-column:2}}
+</style>
+<script>
+/* كشف تحميل المندوب: طباعة / PDF فقط، لا يغيّر رصيد المخزن */
+(function(){
+const $=id=>document.getElementById(id);
+function openLoadSheet(){
+if(CURRENT_ROLE!=='admin')return toast('كشف التحميل للمدير فقط',true);
+if(!db.products.length)return toast('لا توجد منتجات',true);
+const o=document.createElement('div');o.className='x-ov';
+o.innerHTML=`<div class="x-box"><h4 style="margin:0 0 8px">🚚 كشف تحميل مندوب</h4>
+<input id="ld-rep" list="agents-datalist" placeholder="اسم المندوب *">
+<select id="ld-wh">${$('s-warehouse').innerHTML}</select>
+<input id="ld-q" placeholder="بحث بالاسم أو الكود">
+<small>اكتب عدد الكرتون أو القطع قدام كل صنف. السعر متسجل تلقائي وتقدر تعدله.</small>
+<div class="x-list">${db.products.map((p,i)=>`<div class="ld-it" data-i="${i}"><input type="checkbox" aria-label="اختيار"><span>${esc(productOptionLabel(p))}</span><input data-f="c" type="number" min="0" placeholder="كرتونة"><input data-f="u" type="number" min="0" placeholder="قطعة"><input data-f="r" type="number" min="0" step="any" placeholder="السعر" value="${num_((db.productMap[p]||{}).price)}"></div>`).join('')}</div>
+<button id="ld-ok">🖨️ عرض الكشف (طباعة / PDF)</button><button id="ld-no" class="btn-danger">إغلاق</button></div>`;
+document.body.appendChild(o);
+const rows=[...o.querySelectorAll('.ld-it')],q=s=>o.querySelector(s),f=(r,k)=>r.querySelector(`[data-f="${k}"]`);
+q('#ld-q').oninput=e=>{const t=e.target.value.trim().toLowerCase();rows.forEach(r=>r.style.display=r.textContent.toLowerCase().includes(t)?'':'none')};
+rows.forEach(r=>[f(r,'c'),f(r,'u')].forEach(n=>n.oninput=()=>{r.firstElementChild.checked=num_(f(r,'c').value)>0||num_(f(r,'u').value)>0}));
+q('#ld-no').onclick=()=>o.remove();
+q('#ld-ok').onclick=()=>{
+const rep=q('#ld-rep').value.trim();if(!rep)return toast('اكتب اسم المندوب',true);
+const items=rows.filter(r=>r.firstElementChild.checked).map(r=>{const p=db.products[r.dataset.i];return{name:p,code:(db.productMap[p]||{}).code||'-',c:num_(f(r,'c').value),u:num_(f(r,'u').value),price:num_(f(r,'r').value)}});
+if(!items.length)return toast('حدد صنف واحد على الأقل',true);
+if(items.some(i=>i.c<0||i.u<0||i.price<0||i.c+i.u<=0))return toast('راجع الكميات والأسعار للأصناف المحددة',true);
+showSheet(rep,q('#ld-wh').value,items);
+};
+}
+function showSheet(rep,wh,items){
+const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
+const sum=k=>items.reduce((s,i)=>s+(k==='t'?(i.c+i.u)*i.price:i[k]),0),m=n=>n.toFixed(2);
+const body=`<style>#c{direction:rtl;font-family:Cairo,Tahoma;color:#000;background:#fff;font-size:13px}#c h2{text-align:center;margin:0 0 10px}#c table{width:100%;border-collapse:collapse}#c th,#c td{border:1px solid #888;padding:5px;text-align:center}#c th{background:#eef2f6}#c tr{page-break-inside:avoid}#c .sg{display:flex;justify-content:space-between;margin-top:40px}</style>
+<h2>كشف تحميل مندوب</h2>
+<p>المندوب: <b>${esc(rep)}</b><br>${wh?`المخزن: <b>${esc(wh)}</b><br>`:''}التاريخ: ${new Date().toLocaleString('ar-EG')}</p>
+<table><tr><th>م</th><th>الكود</th><th>المنتج</th><th>كرتونة</th><th>قطعة</th><th>السعر</th><th>الإجمالي</th></tr>
+${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td>${i.c}</td><td>${i.u}</td><td>${m(i.price)}</td><td>${m((i.c+i.u)*i.price)}</td></tr>`).join('')}
+<tr><th colspan="3">الإجمالي</th><th>${sum('c')}</th><th>${sum('u')}</th><th></th><th>${m(sum('t'))} ج.م</th></tr></table>
+<div class="sg"><span>توقيع أمين المخزن: ..................</span><span>توقيع المندوب: ..................</span></div>`;
+w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>كشف تحميل - ${esc(rep)}</title><style>body{padding:12px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="pr">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${body}</div></body></html>`);w.document.close();
+w.document.getElementById('pr').onclick=()=>w.print();
+w.document.getElementById('pdf').onclick=()=>{if(!window.html2pdf)return w.alert('تعذر تحميل أداة PDF، استخدم طباعة ثم حفظ كـ PDF');html2pdf().set({margin:8,filename:'كشف-تحميل-'+rep+'.pdf',html2canvas:{scale:2},jsPDF:{format:'a4'}}).from(w.document.getElementById('c').outerHTML).save()};
+}
+const b=document.createElement('button');b.type='button';b.id='btn-loadsheet';b.style.display='none';b.textContent='🚚 كشف تحميل مندوب';b.style.marginBottom='12px';b.onclick=openLoadSheet;
+$('tab-sales').prepend(b);
 })();
 </script>
 </body>
