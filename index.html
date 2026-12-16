@@ -846,6 +846,7 @@ if (!data || data.length === 0) {
 throw new Error('تعذر حذف ' + itemLabel + ' فعلياً من قاعدة البيانات. راجع صلاحيات DELETE لهذا الجدول في Supabase.');
 }
 }
+async function withoutRetry(fn) { return await fn(); }
 async function withRetry(fn, { retries = 2, baseDelay = 400 } = {}) {
 let lastErr = null;
 for (let attempt = 0; attempt <= retries; attempt++) {
@@ -895,7 +896,6 @@ await sb.auth.signOut();
 throw new Error("هذا الحساب غير مفعّل الصلاحيات.");
 }
 CURRENT_ROLE = profile.role;
-{ const lb = document.getElementById('btn-loadsheet'); if (lb) lb.style.display = profile.role === 'admin' ? '' : 'none'; }
 CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
@@ -974,7 +974,7 @@ const ok = await confirmModal("هل تريد التراجع عن هذا المر
 if (!ok) return;
 showL();
 try {
-const { error } = await withRetry(() => sb.rpc('rpc_undo_return', { p_group_id: groupId }));
+const { error } = await withoutRetry(() => sb.rpc('rpc_undo_return', { p_group_id: groupId }));
 if (error) throw new Error(error.message || "فشل التراجع عن المرتجع");
 toast("تم التراجع عن المرتجع وإرجاع الأرصدة بنجاح");
 await refreshDataOnly({ clients: true, stock: true, analytics: true });
@@ -988,7 +988,7 @@ const ok = await confirmModal("هل تريد التراجع عن هذا التو
 if (!ok) return;
 showL();
 try {
-const { error } = await withRetry(() => sb.rpc('rpc_undo_inventory_addition', { p_log_id: logId }));
+const { error } = await withoutRetry(() => sb.rpc('rpc_undo_inventory_addition', { p_log_id: logId }));
 if (error) throw new Error(error.message || "فشل التراجع عن التوريد");
 toast("تم التراجع عن التوريد وحذفه من السجل بنجاح");
 await refreshDataOnly({ stock: true });
@@ -1189,7 +1189,7 @@ showL();
 try {
 const dbDup2 = await dbCheckDup_('', code, name);
 if (dbDup2.code) { hideL(); return toast(`⚠️ الكود "${code}" موجود قبل كدا للمنتج "${dbDup2.code}"`, true); }
-const { error } = await withRetry(() => sb.from('products').upsert({
+const { error } = await withoutRetry(() => sb.from('products').upsert({
 name, code: code || null, price, cost, margin_percent: margin, updated_at: new Date().toISOString()
 }, { onConflict: 'name' }));
 if (error) throw error;
@@ -1388,7 +1388,7 @@ return toast(`الرصيد غير كافٍ — ${shortages.join('، ')}`, true);
 }
 }
 // ✅ ✅ تمرير المصفوفات كـ JSON string
-const { error } = await withRetry(() => sb.rpc('rpc_process_sale', {
+const { error } = await withoutRetry(() => sb.rpc('rpc_process_sale', {
 p_warehouse: warehouse, p_client: client, p_gov: gov, p_phone: phone, p_agent: agent,
 p_paid: paid,
 p_items: items,
@@ -1404,7 +1404,7 @@ try {
 const { data: justInserted, error: fErr } = await withRetry(() => sb.from('sales').select('id').eq('client_name', client).gte('created_at', callStartISO).order('created_at', { ascending: false }).limit(items.length));
 if (!fErr && justInserted && justInserted.length) {
 const idsToDate = justInserted.map(r => r.id);
-const { error: uErr } = await withRetry(() => sb.from('sales').update({ created_at: desiredISO }).in('id', idsToDate));
+const { error: uErr } = await withoutRetry(() => sb.from('sales').update({ created_at: desiredISO }).in('id', idsToDate));
 if (uErr) toast("تم حفظ الفاتورة لكن تعذر ضبط التاريخ", true);
 }
 } catch (dateErr) { toast("تم حفظ الفاتورة لكن تعذر ضبط التاريخ", true); }
@@ -1580,7 +1580,7 @@ const ok = await confirmModal(`تعديل رصيد "${product}" في "${warehous
 if (!ok) return;
 showL();
 try {
-const { error } = await withRetry(() => sb.from('inventory').update({ carton, piece, min_alert: min, updated_at: new Date().toISOString() }).eq('id', currentStkRowId));
+const { error } = await withoutRetry(() => sb.from('inventory').update({ carton, piece, min_alert: min, updated_at: new Date().toISOString() }).eq('id', currentStkRowId));
 if (error) throw error;
 toast("تم تعديل الرصيد بنجاح");
 await refreshDataOnly({ stock: touchesMain(warehouse) });
@@ -1595,7 +1595,7 @@ const ok = await confirmModal(`حذف صنف "${product}" من "${warehouse}" ف
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withRetry(() => sb.from('inventory').delete().eq('id', currentStkRowId).select());
+const { data, error } = await withoutRetry(() => sb.from('inventory').delete().eq('id', currentStkRowId).select());
 if (error) throw error;
 assertDeleted(data, "الصنف");
 toast("تم حذف الصنف بنجاح");
@@ -1623,12 +1623,12 @@ const { data: mainRow, error: mErr } = await withRetry(() => sb.from('inventory'
 if (mErr) throw mErr;
 const mc = num_(mainRow && mainRow.carton), mp = num_(mainRow && mainRow.piece);
 if (mc < carton || mp < piece) { hideL(); return toast(`رصيد المخزن الرئيسي غير كافٍ (كرتونة: ${mc} ، قطعة: ${mp})`, true); }
-const { error: dErr } = await withRetry(() => sb.rpc('rpc_adjust_inventory', {
+const { error: dErr } = await withoutRetry(() => sb.rpc('rpc_adjust_inventory', {
 p_warehouse: MAIN_WH, p_product: product, p_carton_delta: -carton, p_piece_delta: -piece, p_min_alert: null
 }));
 if (dErr) throw new Error(dErr.message || "فشل الخصم من المخزن الرئيسي");
 }
-const { data, error } = await withRetry(() => sb.rpc('rpc_adjust_inventory', {
+const { data, error } = await withoutRetry(() => sb.rpc('rpc_adjust_inventory', {
 p_warehouse: warehouse, p_product: product, p_carton_delta: carton, p_piece_delta: piece, p_min_alert: min
 }));
 if (error) {
@@ -1678,17 +1678,17 @@ if (!ok) return;
 showL();
 try {
 if (lastInvAddition.logId) {
-const { error } = await withRetry(() => sb.rpc('rpc_undo_inventory_addition', { p_log_id: lastInvAddition.logId }));
+const { error } = await withoutRetry(() => sb.rpc('rpc_undo_inventory_addition', { p_log_id: lastInvAddition.logId }));
 if (error) throw new Error(error.message || "فشل التراجع");
 } else {
-const { error } = await withRetry(() => sb.rpc('rpc_adjust_inventory', {
+const { error } = await withoutRetry(() => sb.rpc('rpc_adjust_inventory', {
 p_warehouse: lastInvAddition.warehouse, p_product: lastInvAddition.product,
 p_carton_delta: -lastInvAddition.carton, p_piece_delta: -lastInvAddition.piece, p_min_alert: null
 }));
 if (error) throw new Error(error.message || "فشل التراجع");
 }
 if (lastInvAddition.fromMain) {
-const { error: bErr } = await withRetry(() => sb.rpc('rpc_adjust_inventory', {
+const { error: bErr } = await withoutRetry(() => sb.rpc('rpc_adjust_inventory', {
 p_warehouse: MAIN_WH, p_product: lastInvAddition.product, p_carton_delta: lastInvAddition.carton, p_piece_delta: lastInvAddition.piece, p_min_alert: null
 }));
 if (bErr) throw new Error(bErr.message || "تم التراجع من مخزن العربية لكن فشل إرجاع الكمية للمخزن الرئيسي");
@@ -1718,7 +1718,7 @@ if (retC < 0 || retP < 0) return toast("لا يمكن إدخال كمية سال
 if (retC <= 0 && retP <= 0) return toast("أدخل كمية أكبر من صفر", true);
 showL();
 try {
-const { error } = await withRetry(() => sb.rpc('rpc_transfer_return', {
+const { error } = await withoutRetry(() => sb.rpc('rpc_transfer_return', {
 p_src_wh: srcWh, p_dest_wh: destWh, p_product: product, p_carton: retC, p_piece: retP, p_min_alert: minAlert
 }));
 if (error) throw new Error(error.message || "فشل تنفيذ عملية نقل المرتجع");
@@ -2066,7 +2066,7 @@ if (!ok) return;
 showL();
 try {
 const ids = group.items.map(i => i.id);
-const { error: delErr } = await withRetry(() => sb.rpc('rpc_delete_invoice', {
+const { error: delErr } = await withoutRetry(() => sb.rpc('rpc_delete_invoice', {
 p_sale_ids: ids
 }));
 if (delErr) throw new Error(delErr.message || "فشل حذف الفاتورة");
@@ -2084,12 +2084,12 @@ const ok = await confirmModal(`حذف مخزن "${name}" وكل أرصدته؟`)
 if (!ok) return;
 showL();
 try {
-const { error: invErr } = await withRetry(() => sb.from('inventory').delete().eq('warehouse_name', name));
+const { error: invErr } = await withoutRetry(() => sb.from('inventory').delete().eq('warehouse_name', name));
 if (invErr) throw invErr;
-try { await withRetry(() => sb.from('inventory_log').delete().eq('warehouse_name', name)); } catch (e) {}
-try { await withRetry(() => sb.from('returns_log').delete().eq('warehouse_name', name)); } catch (e) {}
-try { await withRetry(() => sb.from('returns_log').delete().eq('src_warehouse_name', name)); } catch (e) {}
-const { data: whData, error: whErr } = await withRetry(() => sb.from('warehouses').delete().eq('name', name).select());
+try { await withoutRetry(() => sb.from('inventory_log').delete().eq('warehouse_name', name)); } catch (e) {}
+try { await withoutRetry(() => sb.from('returns_log').delete().eq('warehouse_name', name)); } catch (e) {}
+try { await withoutRetry(() => sb.from('returns_log').delete().eq('src_warehouse_name', name)); } catch (e) {}
+const { data: whData, error: whErr } = await withoutRetry(() => sb.from('warehouses').delete().eq('name', name).select());
 if (whErr) throw whErr;
 assertDeleted(whData, "المخزن");
 toast("تم حذف المخزن بنجاح");
@@ -2104,7 +2104,7 @@ const ok = await confirmModal(`حذف منتج "${name}" نهائياً من ك�
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withRetry(() => sb.rpc('rpc_delete_product', { p_product: name }));
+const { data, error } = await withoutRetry(() => sb.rpc('rpc_delete_product', { p_product: name }));
 if (error) {
 if (/PGRST202|could not find the function/i.test((error.code || '') + (error.message || ''))) throw new Error('دالة الحذف مش موجودة في Supabase. شغّل ملف delete_product_function.sql في SQL Editor الأول.');
 throw error;
@@ -2131,7 +2131,7 @@ async function runClientsBalanceSync() {
 if (_balanceSyncLock) { _balanceSyncQueued = true; return; }
 _balanceSyncLock = true;
 try {
-const { data, error } = await withRetry(() => sb.rpc('rpc_recalculate_all_clients'));
+const { data, error } = await withoutRetry(() => sb.rpc('rpc_recalculate_all_clients'));
 if (error) throw error;
 _lastBalanceSyncAt = Date.now();
 const updated = (data && data.updated_clients) || 0;
@@ -2245,9 +2245,9 @@ try {
 const { data: existing, error: eErr } = await withRetry(() => sb.from('clients').select('id').eq('name', newName).maybeSingle());
 if (eErr) throw eErr;
 if (existing) throw new Error("يوجد عميل آخر بنفس الاسم");
-const { error: cErr } = await withRetry(() => sb.from('clients').update({ name: newName }).eq('name', oldName));
+const { error: cErr } = await withoutRetry(() => sb.from('clients').update({ name: newName }).eq('name', oldName));
 if (cErr) throw cErr;
-const { error: sErr } = await withRetry(() => sb.from('sales').update({ client_name: newName }).eq('client_name', oldName));
+const { error: sErr } = await withoutRetry(() => sb.from('sales').update({ client_name: newName }).eq('client_name', oldName));
 if (sErr) throw sErr;
 try { await sb.from('payments_log').update({ client_name: newName }).eq('client_name', oldName); } catch (ignoreErr) {}
 toast("تم تعديل اسم العميل بنجاح");
@@ -2355,9 +2355,9 @@ const ok = await confirmModal(`تسجيل دفعة ${amount.toFixed(2)} ج.م م
 if (!ok) return;
 showL();
 try {
-const { error } = await withRetry(() => sb.rpc('rpc_register_payment', { p_client_name: currentClientSearched, p_amount: amount }));
+const { error } = await withoutRetry(() => sb.rpc('rpc_register_payment', { p_client_name: currentClientSearched, p_amount: amount }));
 if (error) throw new Error(error.message || "فشل تسجيل الدفعة");
-try { await withRetry(() => sb.from('payments_log').insert({ client_name: currentClientSearched, amount })); } catch (logErr) {}
+try { await withoutRetry(() => sb.from('payments_log').insert({ client_name: currentClientSearched, amount })); } catch (logErr) {}
 toast("تم تسجيل الدفعة بنجاح");
 await refreshDataOnly({ clients: currentClientSearched });
 document.getElementById('c-search-input').value = currentClientSearched;
@@ -2372,7 +2372,7 @@ const ok = await confirmModal(`تعديل مديونية "${currentClientSearche
 if (!ok) return;
 showL();
 try {
-const { error } = await withRetry(() => sb.from('clients').update({ debt: newDebt }).eq('name', currentClientSearched));
+const { error } = await withoutRetry(() => sb.from('clients').update({ debt: newDebt }).eq('name', currentClientSearched));
 if (error) throw error;
 toast("تم تعديل المديونية بنجاح");
 await refreshDataOnly({ clients: currentClientSearched });
@@ -2399,14 +2399,14 @@ const key = s.invoice_group_id ? ('g_' + s.invoice_group_id) : ('t_' + Math.floo
 (groups[key] = groups[key] || []).push(s.id);
 });
 for (const ids of Object.values(groups)) {
-const { error: delErr } = await withRetry(() => sb.rpc('rpc_delete_invoice', { p_sale_ids: ids }));
+const { error: delErr } = await withoutRetry(() => sb.rpc('rpc_delete_invoice', { p_sale_ids: ids }));
 if (delErr) throw new Error("فشل حذف فاتورة: " + (delErr.message || delErr));
 }
 }
-try { await withRetry(() => sb.from('payments_log').delete().eq('client_name', name)); } catch (pErr) {}
-try { await withRetry(() => sb.from('customer_returns').delete().eq('client_name', name)); } catch (crErr) {}
-try { await withRetry(() => sb.from('returns_log').delete().eq('client_name', name).eq('source', 'customer_return')); } catch (rlErr) {}
-const { data, error } = await withRetry(() => sb.from('clients').delete().eq('name', name).select());
+try { await withoutRetry(() => sb.from('payments_log').delete().eq('client_name', name)); } catch (pErr) {}
+try { await withoutRetry(() => sb.from('customer_returns').delete().eq('client_name', name)); } catch (crErr) {}
+try { await withoutRetry(() => sb.from('returns_log').delete().eq('client_name', name).eq('source', 'customer_return')); } catch (rlErr) {}
+const { data, error } = await withoutRetry(() => sb.from('clients').delete().eq('name', name).select());
 if (error) throw error;
 assertDeleted(data, "العميل");
 toast("تم حذف العميل بنجاح");
@@ -2439,7 +2439,7 @@ const { startISO, endISO } = dayRangeISO(targetDateStr);
 const [salesRes, returnsRes, custRetRes] = await Promise.all([
 withRetry(() => sb.from('sales').select('created_at, client_name, invoice_group_id, line_due').gte('created_at', startISO).lt('created_at', endISO)),
 withRetry(() => sb.from('returns_log').select('carton, piece, source').gte('created_at', startISO).lt('created_at', endISO)),
-withRetry(() => sb.from('customer_returns').select('product_name, qty').gte('created_at', startISO).lt('created_at', endISO))
+withRetry(() => sb.from('customer_returns').select('qty').gte('created_at', startISO).lt('created_at', endISO))
 ]);
 if (salesRes.error) throw salesRes.error;
 if (returnsRes.error) throw returnsRes.error;
@@ -2704,7 +2704,7 @@ const deleteOrder = [
 ];
 for (const table of deleteOrder) {
 if (!(table in backup.tables) || backup.tables[table] === null) continue;
-const { error } = await withRetry(() => sb.from(table).delete().not('id', 'is', null));
+const { error } = await withoutRetry(() => sb.from(table).delete().not('id', 'is', null));
 if (error && error.code !== '42P01') throw new Error(`فشل حذف ${table}: ${error.message}`);
 }
 loadingEl.textContent = 'جاري الاستعادة...';
@@ -2742,13 +2742,13 @@ for (let i = 0; i < cleanRows.length; i += chunkSize) {
 const chunk = cleanRows.slice(i, i + chunkSize);
 loadingEl.textContent = `استعادة ${table} (${i + chunk.length}/${cleanRows.length})...`;
 try {
-const { error } = await withRetry(() => sb.from(table).insert(chunk));
+const { error } = await withoutRetry(() => sb.from(table).insert(chunk));
 if (error) throw new Error(`فشل استعادة ${table}: ${error.message}`);
 } catch (chunkErr) {
 console.error(`خطأ في استعادة ${table}:`, chunkErr);
 for (const singleRow of chunk) {
 try {
-await withRetry(() => sb.from(table).insert([singleRow]));
+await withoutRetry(() => sb.from(table).insert([singleRow]));
 } catch (singleErr) {
 console.error(`فشل إدراج صف من ${table}:`, singleRow, singleErr);
 }
@@ -2856,12 +2856,12 @@ try {
 const { data: existing, error: eErr } = await withRetry(() => sb.from('warehouses').select('id').eq('name', name).maybeSingle());
 if (eErr) throw eErr;
 if (existing) throw new Error("المخزن مسجل بالفعل");
-const { error } = await withRetry(() => sb.from('warehouses').insert({ name, code: 'wh_' + Date.now() }));
+const { error } = await withoutRetry(() => sb.from('warehouses').insert({ name, code: 'wh_' + Date.now() }));
 if (error) throw error;
 const timestamp = new Date().toISOString();
 const rows = db.products.map(p => ({ warehouse_name: name, product_name: p, carton: 0, piece: 0, min_alert: 10, updated_at: timestamp }));
 if (rows.length) {
-const { error: iErr } = await withRetry(() => sb.from('inventory').insert(rows));
+const { error: iErr } = await withoutRetry(() => sb.from('inventory').insert(rows));
 if (iErr) throw iErr;
 }
 closeModal('modal-wh');
@@ -2898,10 +2898,10 @@ warehouse_name: w.name, product_name: name,
 carton: w.name === MAIN_WH ? carton : 0, piece: w.name === MAIN_WH ? piece : 0,
 min_alert: 10, updated_at: timestamp
 }));
-const { error } = await withRetry(() => sb.from('inventory').insert(rows));
+const { error } = await withoutRetry(() => sb.from('inventory').insert(rows));
 if (error) throw error;
 try {
-await withRetry(() => sb.from('products').upsert({
+await withoutRetry(() => sb.from('products').upsert({
 name, code: code || null, price, cost, margin_percent: margin, updated_at: timestamp
 }, { onConflict: 'name' }));
 } catch (prErr) {
@@ -2927,7 +2927,7 @@ try {
 const { data: existing, error: eErr } = await withRetry(() => sb.from('clients').select('id').eq('name', name).maybeSingle());
 if (eErr) throw eErr;
 if (existing) throw new Error("العميل مسجل بالفعل");
-const { error } = await withRetry(() => sb.from('clients').insert({ name, total_purchases: 0, debt, first_date: new Date().toISOString() }));
+const { error } = await withoutRetry(() => sb.from('clients').insert({ name, total_purchases: 0, debt, first_date: new Date().toISOString() }));
 if (error) throw error;
 closeModal('modal-cust');
 document.getElementById('new-cu').value = '';
@@ -2976,7 +2976,7 @@ if (!desc) return toast("اكتب البيان", true);
 if (amount <= 0) return toast("أدخل مبلغاً", true);
 showL();
 try {
-const { error } = await withRetry(() => sb.from('expenses').insert({ description: desc, amount }));
+const { error } = await withoutRetry(() => sb.from('expenses').insert({ description: desc, amount }));
 markAnalyticsDirty();
 if (error) throw error;
 toast("تم الحفظ");
@@ -3018,7 +3018,7 @@ const ok = await confirmModal("حذف هذا المصروف؟");
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withRetry(() => sb.from('expenses').delete().eq('id', id).select());
+const { data, error } = await withoutRetry(() => sb.from('expenses').delete().eq('id', id).select());
 markAnalyticsDirty();
 if (error) throw error;
 assertDeleted(data, "المصروف");
@@ -3056,38 +3056,17 @@ const v0 = analyticsVersion;
 showL();
 try {
 const { startISO, endISO } = periodRangeISO(type, dateVal, monthVal, yearVal);
-const { data: sales, error: sErr } = await withRetry(() => sb.from('sales').select('product_name, carton, piece, price, line_due').gte('created_at', startISO).lt('created_at', endISO));
-if (sErr) throw sErr;
-const { data: exps, error: eErr } = await withRetry(() => sb.from('expenses').select('amount').gte('created_at', startISO).lt('created_at', endISO));
-if (eErr) throw eErr;
-const { data: crets, error: crErr } = await withRetry(() => sb.from('customer_returns').select('product_name, qty, price, cost, carton, piece').gte('created_at', startISO).lt('created_at', endISO));
-if (crErr) throw crErr;
-/* ✅ تصحيح الخصم المزدوج: sales.line_due أصلاً معدّل بعد المرتجع بواسطة
-   rpc_process_customer_return (الكمية والإجمالي بيتخصموا من الفاتورة الأصلية)،
-   فحساب المبيعات والأرباح بيتم من sales المعدّل فقط، بدون خصم customer_returns مرة ثانية. */
-let totalSales = 0, totalProfit = 0;
-(sales || []).forEach(s => {
-const qty = num_(s.carton) + num_(s.piece);
-const lineRevenue = (s.line_due !== null && s.line_due !== undefined) ? num_(s.line_due) : qty * num_(s.price);
-totalSales += Math.max(0, lineRevenue);
-const cost = (db.productMap[s.product_name] && db.productMap[s.product_name].cost) || 0;
-totalProfit += Math.max(0, lineRevenue - qty * cost);
-});
-/* قيمة المرتجعات لعرضها فقط في التقرير (بدون خصمها من المبيعات/الأرباح فوق):
-   لو الأعمدة الجديدة price/cost/carton/piece موجودة في customer_returns، استخدم
-   السعر الفعلي وقت البيع؛ لو لسه غير موجودة، رجّع للسعر الحالي كتقريب. */
-let totalReturnsValue = 0;
-(crets || []).forEach(r => {
-const qty = (r.carton !== undefined && r.carton !== null) ? (num_(r.carton) + num_(r.piece)) : num_(r.qty);
-const hasSnapshot = r.price !== undefined && r.price !== null;
-const info = db.productMap[r.product_name] || { price: 0, cost: 0 };
-const priceUsed = hasSnapshot ? num_(r.price) : num_(info.price);
-const retVal = qty * priceUsed;
-totalReturnsValue += retVal;
-});
-const totalExpenses = (exps || []).reduce((s, e) => s + num_(e.amount), 0);
+const {data: summary,error: summaryError}=await withRetry(()=>sb.rpc('rpc_profit_summary',{p_start:startISO,p_end:endISO}));
+if(summaryError) throw summaryError;
+const totalSales=num_(summary.sales),totalProfit=num_(summary.profit),totalExpenses=num_(summary.expenses),totalReturnsValue=num_(summary.returns);
+const profitLabel=document.getElementById('cmp-profit');
+profitLabel.title=num_(summary.estimated_lines)>0?'توجد بنود قديمة بدون تكلفة تاريخية محفوظة: '+summary.estimated_lines:'التكلفة محفوظة وقت البيع';
+let costNotice=document.getElementById('cmp-cost-notice');
+if(!costNotice){costNotice=document.createElement('div');costNotice.id='cmp-cost-notice';costNotice.style.cssText='font-size:13px;color:var(--danger);padding:8px';profitLabel.parentElement.appendChild(costNotice);}
+costNotice.textContent=num_(summary.estimated_lines)>0?'تنبيه: أرباح تقديرية لعدد '+summary.estimated_lines+' بند قديم.':'';
 document.getElementById('cmp-sales').textContent = totalSales.toFixed(2);
 document.getElementById('cmp-profit').textContent = totalProfit.toFixed(2);
+document.getElementById('cmp-profit').style.color = totalProfit >= 0 ? 'var(--success)' : 'var(--danger)';
 document.getElementById('cmp-expenses').textContent = totalExpenses.toFixed(2);
 const retEl = document.getElementById('cmp-returns');
 if (retEl) retEl.textContent = totalReturnsValue.toFixed(2);
@@ -3105,7 +3084,7 @@ const name = str_(document.getElementById('route-name').value);
 if (!name) return toast("اكتب اسم خط السير", true);
 showL();
 try {
-const { error } = await withRetry(() => sb.from('routes').insert({ name }));
+const { error } = await withoutRetry(() => sb.from('routes').insert({ name }));
 if (error) throw new Error(error.code === '23505' ? "يوجد خط سير بنفس الاسم" : error.message);
 toast("تم الحفظ");
 document.getElementById('route-name').value = '';
@@ -3121,7 +3100,7 @@ if (!routeId) return toast("اختر خط سير", true);
 if (!client) return toast("اكتب اسم العميل", true);
 showL();
 try {
-const { error } = await withRetry(() => sb.from('route_clients').insert({ route_id: Number(routeId), client_name: client, address, phone }));
+const { error } = await withoutRetry(() => sb.from('route_clients').insert({ route_id: Number(routeId), client_name: client, address, phone }));
 if (error) throw error;
 toast("تم الإضافة");
 document.getElementById('rc-client').value = '';
@@ -3157,7 +3136,7 @@ const ok = await confirmModal("حذف هذا العميل من خط السير؟
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withRetry(() => sb.from('route_clients').delete().eq('id', id).select());
+const { data, error } = await withoutRetry(() => sb.from('route_clients').delete().eq('id', id).select());
 if (error) throw error;
 assertDeleted(data, "العميل");
 toast("تم الحذف");
@@ -3172,9 +3151,9 @@ const ok = await confirmModal(`حذف خط السير "${routeName}" بالكا�
 if (!ok) return;
 showL();
 try {
-const { error: cErr } = await withRetry(() => sb.from('route_clients').delete().eq('route_id', Number(routeId)));
+const { error: cErr } = await withoutRetry(() => sb.from('route_clients').delete().eq('route_id', Number(routeId)));
 if (cErr) throw cErr;
-const { data: rData, error: rErr } = await withRetry(() => sb.from('routes').delete().eq('id', Number(routeId)).select());
+const { data: rData, error: rErr } = await withoutRetry(() => sb.from('routes').delete().eq('id', Number(routeId)).select());
 if (rErr) throw rErr;
 assertDeleted(rData, "خط السير");
 toast("تم الحذف");
@@ -3187,7 +3166,7 @@ const name = str_(document.getElementById('plist-name').value);
 if (!name) return toast("اكتب اسم الليستة", true);
 showL();
 try {
-const { error } = await withRetry(() => sb.from('product_lists').insert({ name }));
+const { error } = await withoutRetry(() => sb.from('product_lists').insert({ name }));
 if (error) throw new Error(error.code === '23505' ? "يوجد ليستة بنفس الاسم" : error.message);
 toast("تم الحفظ");
 document.getElementById('plist-name').value = '';
@@ -3352,7 +3331,7 @@ if (!listId) return toast("اختر ليستة", true);
 if (!product) return toast("اختر منتجاً", true);
 showL();
 try {
-const { error } = await withRetry(() => sb.from('product_list_items').insert({ list_id: Number(listId), product_name: product, price, qty, profit }));
+const { error } = await withoutRetry(() => sb.from('product_list_items').insert({ list_id: Number(listId), product_name: product, price, qty, profit }));
 if (error) {
 if (/schema cache|column/i.test(error.message || '')) throw new Error("جدول product_list_items ناقص أعمدة — شغّل كود SQL الخاص بإضافة الأعمدة في Supabase ثم جرّب تاني. (" + error.message + ")");
 throw error;
@@ -3393,7 +3372,7 @@ if (!el) return;
 const price = num_(el.value);
 showL();
 try {
-const { data, error } = await withRetry(() => sb.from('product_list_items').update({ price }).eq('id', id).select());
+const { data, error } = await withoutRetry(() => sb.from('product_list_items').update({ price }).eq('id', id).select());
 if (error) throw error;
 if (!data || !data.length) throw new Error("تعذر تعديل السعر (راجع صلاحيات UPDATE للجدول في Supabase)");
 toast("تم تعديل السعر");
@@ -3504,7 +3483,7 @@ const ok = await confirmModal("حذف هذا المنتج؟");
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withRetry(() => sb.from('product_list_items').delete().eq('id', id).select());
+const { data, error } = await withoutRetry(() => sb.from('product_list_items').delete().eq('id', id).select());
 if (error) throw error;
 assertDeleted(data, "المنتج");
 toast("تم الحذف");
@@ -3519,9 +3498,9 @@ const ok = await confirmModal(`حذف الليستة "${listName}" بالكام�
 if (!ok) return;
 showL();
 try {
-const { error: iErr } = await withRetry(() => sb.from('product_list_items').delete().eq('list_id', Number(listId)));
+const { error: iErr } = await withoutRetry(() => sb.from('product_list_items').delete().eq('list_id', Number(listId)));
 if (iErr) throw iErr;
-const { data: lData, error: lErr } = await withRetry(() => sb.from('product_lists').delete().eq('id', Number(listId)).select());
+const { data: lData, error: lErr } = await withoutRetry(() => sb.from('product_lists').delete().eq('id', Number(listId)).select());
 if (lErr) throw lErr;
 assertDeleted(lData, "الليستة");
 toast("تم الحذف");
@@ -3661,7 +3640,7 @@ const { data, error } = await sbSignup.auth.signUp({ email, password });
 if (error) throw new Error(error.message || "تعذر إنشاء الحساب");
 const newUserId = data && data.user && data.user.id;
 if (!newUserId) throw new Error("تم الإنشاء لكن يحتاج تأكيد بالبريد");
-const { error: pErr } = await withRetry(() => sb.from('profiles').insert({ id: newUserId, role, full_name: name }));
+const { error: pErr } = await withoutRetry(() => sb.from('profiles').insert({ id: newUserId, role, full_name: name }));
 if (pErr) throw new Error("فشل حفظ الصلاحيات: " + pErr.message);
 try { await sbSignup.auth.signOut(); } catch (e) {}
 toast("تم إنشاء الحساب ✓");
@@ -3818,7 +3797,7 @@ const ok = await confirmModal(
 if (!ok) return;
 showL();
 try {
-const { error } = await withRetry(() => sb.rpc('rpc_undo_inventory_addition', { p_log_id: logId }));
+const { error } = await withoutRetry(() => sb.rpc('rpc_undo_inventory_addition', { p_log_id: logId }));
 if (error) throw new Error(error.message || "فشل حذف التوريد");
 toast("✅ تم حذف التوريد وإرجاع الكمية");
 await searchSupplies();
@@ -3978,7 +3957,7 @@ try {
 /* ✅ التصحيح: العملية بالكامل (تسجيل المرتجع + إضافة المخزون + خصم الكمية من بند الفاتورة الأصلي
    وإعادة حساب إجمالي الفاتورة ومديونيتها ومديونية العميل) بقت داخل دالة واحدة على قاعدة البيانات
    عشان تتم بشكل متكامل (atomic) وتنعكس فورًا على صفحة المبيعات. */
-const { error } = await withRetry(() => sb.rpc('rpc_process_customer_return', {
+const { error } = await withoutRetry(() => sb.rpc('rpc_process_customer_return', {
 p_client: client,
 p_dest_warehouse: warehouse,
 p_note: note || null,
@@ -4117,57 +4096,6 @@ document.getElementById('nav-menu').addEventListener('click',e=>{const b=e.targe
 window.addEventListener('popstate',()=>{const b=stack.pop();if(!b)return;going=true;b.click();going=false});
 back.onclick=()=>history.back();
 setInterval(()=>{back.style.display=app.offsetParent&&stack.length?'block':'none'},300);
-})();
-</script>
-<style>
-.ld-it{display:grid;grid-template-columns:24px 1fr 70px 70px 85px;gap:6px;align-items:center;border-bottom:1px solid #dde3ea;padding:4px;font-size:13px}
-.ld-it input{margin:0;padding:6px;min-width:0}.ld-it input[type=checkbox]{width:20px;height:20px}
-@media(max-width:560px){.ld-it{grid-template-columns:24px 1fr 1fr 1fr}.ld-it span{grid-column:2/-1}.ld-it input:not([type=checkbox]):first-of-type{margin:0}.ld-it input[data-f=c]{grid-column:2}}
-</style>
-<script>
-/* كشف تحميل المندوب: طباعة / PDF فقط، لا يغيّر رصيد المخزن */
-(function(){
-const $=id=>document.getElementById(id);
-function openLoadSheet(){
-if(CURRENT_ROLE!=='admin')return toast('كشف التحميل للمدير فقط',true);
-if(!db.products.length)return toast('لا توجد منتجات',true);
-const o=document.createElement('div');o.className='x-ov';
-o.innerHTML=`<div class="x-box"><h4 style="margin:0 0 8px">🚚 كشف تحميل مندوب</h4>
-<input id="ld-rep" list="agents-datalist" placeholder="اسم المندوب *">
-<select id="ld-wh">${$('s-warehouse').innerHTML}</select>
-<input id="ld-q" placeholder="بحث بالاسم أو الكود">
-<small>اكتب عدد الكرتون أو القطع قدام كل صنف. السعر متسجل تلقائي وتقدر تعدله.</small>
-<div class="x-list">${db.products.map((p,i)=>`<div class="ld-it" data-i="${i}"><input type="checkbox" aria-label="اختيار"><span>${esc(productOptionLabel(p))}</span><input data-f="c" type="number" min="0" placeholder="كرتونة"><input data-f="u" type="number" min="0" placeholder="قطعة"><input data-f="r" type="number" min="0" step="any" placeholder="السعر" value="${num_((db.productMap[p]||{}).price)}"></div>`).join('')}</div>
-<button id="ld-ok">🖨️ عرض الكشف (طباعة / PDF)</button><button id="ld-no" class="btn-danger">إغلاق</button></div>`;
-document.body.appendChild(o);
-const rows=[...o.querySelectorAll('.ld-it')],q=s=>o.querySelector(s),f=(r,k)=>r.querySelector(`[data-f="${k}"]`);
-q('#ld-q').oninput=e=>{const t=e.target.value.trim().toLowerCase();rows.forEach(r=>r.style.display=r.textContent.toLowerCase().includes(t)?'':'none')};
-rows.forEach(r=>[f(r,'c'),f(r,'u')].forEach(n=>n.oninput=()=>{r.firstElementChild.checked=num_(f(r,'c').value)>0||num_(f(r,'u').value)>0}));
-q('#ld-no').onclick=()=>o.remove();
-q('#ld-ok').onclick=()=>{
-const rep=q('#ld-rep').value.trim();if(!rep)return toast('اكتب اسم المندوب',true);
-const items=rows.filter(r=>r.firstElementChild.checked).map(r=>{const p=db.products[r.dataset.i];return{name:p,code:(db.productMap[p]||{}).code||'-',c:num_(f(r,'c').value),u:num_(f(r,'u').value),price:num_(f(r,'r').value)}});
-if(!items.length)return toast('حدد صنف واحد على الأقل',true);
-if(items.some(i=>i.c<0||i.u<0||i.price<0||i.c+i.u<=0))return toast('راجع الكميات والأسعار للأصناف المحددة',true);
-showSheet(rep,q('#ld-wh').value,items);
-};
-}
-function showSheet(rep,wh,items){
-const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
-const sum=k=>items.reduce((s,i)=>s+(k==='t'?(i.c+i.u)*i.price:i[k]),0),m=n=>n.toFixed(2);
-const body=`<style>#c{direction:rtl;font-family:Cairo,Tahoma;color:#000;background:#fff;font-size:13px}#c h2{text-align:center;margin:0 0 10px}#c table{width:100%;border-collapse:collapse}#c th,#c td{border:1px solid #888;padding:5px;text-align:center}#c th{background:#eef2f6}#c tr{page-break-inside:avoid}#c .sg{display:flex;justify-content:space-between;margin-top:40px}</style>
-<h2>كشف تحميل مندوب</h2>
-<p>المندوب: <b>${esc(rep)}</b><br>${wh?`المخزن: <b>${esc(wh)}</b><br>`:''}التاريخ: ${new Date().toLocaleString('ar-EG')}</p>
-<table><tr><th>م</th><th>الكود</th><th>المنتج</th><th>كرتونة</th><th>قطعة</th><th>السعر</th><th>الإجمالي</th></tr>
-${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td>${i.c}</td><td>${i.u}</td><td>${m(i.price)}</td><td>${m((i.c+i.u)*i.price)}</td></tr>`).join('')}
-<tr><th colspan="3">الإجمالي</th><th>${sum('c')}</th><th>${sum('u')}</th><th></th><th>${m(sum('t'))} ج.م</th></tr></table>
-<div class="sg"><span>توقيع أمين المخزن: ..................</span><span>توقيع المندوب: ..................</span></div>`;
-w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>كشف تحميل - ${esc(rep)}</title><style>body{padding:12px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="pr">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${body}</div></body></html>`);w.document.close();
-w.document.getElementById('pr').onclick=()=>w.print();
-w.document.getElementById('pdf').onclick=()=>{if(!window.html2pdf)return w.alert('تعذر تحميل أداة PDF، استخدم طباعة ثم حفظ كـ PDF');html2pdf().set({margin:8,filename:'كشف-تحميل-'+rep+'.pdf',html2canvas:{scale:2},jsPDF:{format:'a4'}}).from(w.document.getElementById('c').outerHTML).save()};
-}
-const b=document.createElement('button');b.type='button';b.id='btn-loadsheet';b.style.display='none';b.textContent='🚚 كشف تحميل مندوب';b.style.marginBottom='12px';b.onclick=openLoadSheet;
-$('tab-sales').prepend(b);
 })();
 </script>
 </body>
