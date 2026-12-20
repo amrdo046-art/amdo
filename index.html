@@ -137,7 +137,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <option>جنوب سيناء</option><option>كفر الشيخ</option><option>مطروح</option><option>الأقصر</option>
 <option>قنا</option><option>شمال سيناء</option><option>سوهاج</option>
 </select></div>
-<div><label>رقم الهاتف</label><input type="text" id="s-phone"></div>
+<div><label>رقم الهاتف</label><input type="tel" id="s-phone" inputmode="numeric" pattern="[0-9]*" autocomplete="tel" dir="ltr" oninput="cleanPhone(this)" onchange="cleanPhone(this)"></div>
 <div><label>المندوب</label><input type="text" id="s-agent" list="agents-datalist"><datalist id="agents-datalist"></datalist></div>
 <div><label>تاريخ ووقت الفاتورة</label><input type="datetime-local" id="s-invoice-date"></div>
 </div>
@@ -281,15 +281,8 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 </div>
 <div class="card">
-<h3 style="color:var(--accent); margin-bottom:15px;">🏷️ كود وسعر وهامش الربح للمنتجات</h3>
-<button class="btn-ghost" onclick="importUnitPrefs()">نقل إعدادات الوحدات القديمة من هذا المتصفح</button><p id="unitLocal" hidden>هذه الإعدادات محلية حتى الحفظ.</p><div class="unitprefs"><label>وحدة البيع</label><select id="pp-unit" onchange="toggleAlt('pp')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><div id="pp-alt"><label>سعر الكرتونة عند البيع بالوحدتين</label><input type="number" min="0" step="any" id="pp-cartprice" placeholder="أدخله هنا أو في الفاتورة"><label>تكلفة الكرتونة</label><input type="number" min="0" step="any" id="pp-cartcost" placeholder="اتركها فارغة إذا كانت غير معروفة"></div><small>عند اختيار الوحدتين، سعر البيع الأساسي للقطعة. احفظ التعديلات لمشاركتها مع كل الأجهزة. لو البيع بالكرتونة فقط، التكلفة والسعر الأساسيان للكرتونة.</small></div><div><label>اختر منتج</label><select id="pp-prod" onchange="loadProductPricing()"></select></div>
-<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-top:10px;">
-<div><label>كود المنتج</label><input type="text" id="pp-code"></div>
-<div><label>تكلفة الشراء</label><input type="number" id="pp-cost" value="0" min="0" oninput="autoCalcPpPrice()"></div>
-<div><label>الربح (رقم يضاف للتكلفة)</label><input type="number" id="pp-margin" value="0" min="0" oninput="autoCalcPpPrice()"></div>
-<div><label>سعر البيع</label><input type="number" id="pp-price" value="0" min="0"></div>
-</div>
-<button onclick="saveProductPricing()" style="margin-top:10px;">💾 حفظ الوحدة والكود والسعر والهامش</button>
+<h3 style="color:var(--accent); margin-bottom:15px;">🏷️ تكلفة المنتج وسعر البيع والربح</h3>
+<button class="btn-ghost" onclick="importUnitPrefs()">نقل إعدادات الوحدات القديمة من هذا المتصفح</button><p id="unitLocal" hidden>هذه الإعدادات محلية حتى الحفظ.</p><div class="grid-2"><div><label for="pp-prod">اختر منتج</label><select id="pp-prod" onchange="loadProductPricing()"></select></div><div><label for="pp-code">كود المنتج</label><input type="text" id="pp-code"></div></div><div class="unitprefs"><label>وحدة البيع</label><select id="pp-unit" onchange="toggleAlt('pp')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><small>الربح لكل وحدة بالجنيه = سعر البيع − التكلفة</small></div><div class="profit-fields"><div><label id="pp-cost-label" for="pp-cost">تكلفة القطعة</label><input id="pp-cost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="0.00"></div><div><label id="pp-price-label" for="pp-price">سعر بيع القطعة</label><input id="pp-price" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="0.00"></div><div><label id="pp-margin-label" for="pp-margin">ربح القطعة</label><input id="pp-margin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div><div id="pp-alt"><div class="profit-fields"><div><label id="pp-cartcost-label" for="pp-cartcost">تكلفة الكرتونة</label><input id="pp-cartcost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="اختياري"></div><div><label id="pp-cartprice-label" for="pp-cartprice">سعر بيع الكرتونة</label><input id="pp-cartprice" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="اختياري"></div><div><label id="pp-cartmargin-label" for="pp-cartmargin">ربح الكرتونة</label><input id="pp-cartmargin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div></div><button onclick="saveProductPricing()" style="margin-top:10px;">💾 حفظ بيانات المنتج</button>
 </div>
 <div class="card">
 <h3 style="color:var(--accent); margin-bottom:15px;">📄 تصدير PDF: المنتجات والأكواد والرصيد والمباع</h3>
@@ -712,7 +705,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 <div class="grid-2" style="margin-top:10px;">
 <div><label>العنوان</label><input type="text" id="rc-address"></div>
-<div><label>رقم التلفون</label><input type="text" id="rc-phone"></div>
+<div><label>رقم التلفون</label><input type="tel" id="rc-phone" inputmode="numeric" pattern="[0-9]*" autocomplete="tel" dir="ltr" oninput="cleanPhone(this)" onchange="cleanPhone(this)"></div>
 </div>
 <button onclick="saveRouteClient()">💾 إضافة العميل لخط السير</button>
 </div>
@@ -741,9 +734,9 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>المنتج *</label><select id="pli-prod" onchange="onListProdChange()"></select></div>
 </div>
 <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-top:10px;">
-<div><label>السعر</label><input type="number" id="pli-price" value="0" min="0"></div>
+<div><label id="pli-price-label">سعر البيع</label><input type="number" id="pli-price" step="any" value="0" min="0" oninput="listProfit()"></div>
 <div><label>العدد</label><input type="number" id="pli-qty" value="0" min="0"></div>
-<div><label>الربح</label><input type="number" id="pli-profit" value="0" min="0"></div>
+<div><label id="pli-profit-label">ربح الوحدة</label><input type="text" id="pli-profit" dir="ltr" readonly class="calc-profit" placeholder="—"></div>
 </div>
 <button onclick="saveProductListItem()">💾 إضافة المنتج لليستة</button>
 </div>
@@ -760,7 +753,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 </div>
 <div class="modal" id="modal-wh" onclick="if(event.target===this)closeModal('modal-wh')"><div class="card" style="max-width:450px;"><h3>مخزن جديد</h3><input type="text" id="new-wh" placeholder="اسم المخزن"><button onclick="saveWh()">حفظ</button></div></div>
-<div class="modal" id="modal-prod" onclick="if(event.target===this)closeModal('modal-prod')"><div class="card" style="max-width:450px;"><h3>منتج جديد</h3><input type="text" id="new-pr" placeholder="اسم المنتج"><input type="text" id="new-pr-code" placeholder="كود المنتج (اختياري)"><div class="unitprefs"><label>وحدة البيع</label><select id="new-pr-unit" onchange="toggleAlt('new-pr')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><div id="new-pr-alt"><label>سعر الكرتونة عند البيع بالوحدتين</label><input type="number" min="0" step="any" id="new-pr-cartprice" placeholder="أدخله هنا أو في الفاتورة"><label>تكلفة الكرتونة</label><input type="number" min="0" step="any" id="new-pr-cartcost" placeholder="اتركها فارغة إذا كانت غير معروفة"></div><small>عند اختيار الوحدتين، سعر البيع الأساسي للقطعة. احفظ التعديلات لمشاركتها مع كل الأجهزة. لو البيع بالكرتونة فقط، التكلفة والسعر الأساسيان للكرتونة.</small></div><input type="number" id="new-pr-c" placeholder="كرتونة مبدئية"><input type="number" id="new-pr-p" placeholder="قطعة مبدئية"><div class="grid-2" style="margin-top:8px;"><div><label style="font-size:12px;">تكلفة الشراء</label><input type="number" id="new-pr-cost" value="0" min="0" oninput="autoCalcNewProdPrice()"></div><div><label style="font-size:12px;">الربح (رقم يضاف للتكلفة)</label><input type="number" id="new-pr-margin" value="0" min="0" oninput="autoCalcNewProdPrice()"></div></div><div><label style="font-size:12px;">سعر البيع</label><input type="number" id="new-pr-price" value="0" min="0"></div><button onclick="saveProd()">حفظ</button></div></div>
+<div class="modal" id="modal-prod" onclick="if(event.target===this)closeModal('modal-prod')"><div class="card" style="max-width:450px;"><h3>منتج جديد</h3><input type="text" id="new-pr" placeholder="اسم المنتج"><input type="text" id="new-pr-code" placeholder="كود المنتج (اختياري)"><div class="unitprefs"><label>وحدة البيع</label><select id="new-pr-unit" onchange="toggleAlt('new-pr')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><small>الربح لكل وحدة بالجنيه = سعر البيع − التكلفة</small></div><div class="profit-fields"><div><label id="new-pr-cost-label" for="new-pr-cost">تكلفة القطعة</label><input id="new-pr-cost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="0.00"></div><div><label id="new-pr-price-label" for="new-pr-price">سعر بيع القطعة</label><input id="new-pr-price" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="0.00"></div><div><label id="new-pr-margin-label" for="new-pr-margin">ربح القطعة</label><input id="new-pr-margin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div><div id="new-pr-alt"><div class="profit-fields"><div><label id="new-pr-cartcost-label" for="new-pr-cartcost">تكلفة الكرتونة</label><input id="new-pr-cartcost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="اختياري"></div><div><label id="new-pr-cartprice-label" for="new-pr-cartprice">سعر بيع الكرتونة</label><input id="new-pr-cartprice" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="اختياري"></div><div><label id="new-pr-cartmargin-label" for="new-pr-cartmargin">ربح الكرتونة</label><input id="new-pr-cartmargin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div></div><div class="grid-2"><div><label>رصيد أول المدة بالكرتونة</label><input type="number" min="0" id="new-pr-c" placeholder="0"></div><div><label>رصيد أول المدة بالقطعة</label><input type="number" min="0" id="new-pr-p" placeholder="0"></div></div><button onclick="saveProd()">حفظ</button></div></div>
 <div class="modal" id="modal-cust" onclick="if(event.target===this)closeModal('modal-cust')"><div class="card" style="max-width:450px;"><h3>عميل جديد</h3><input type="text" id="new-cu" placeholder="اسم العميل"><input type="number" id="new-cu-d" placeholder="مديونية افتتاحية"><button onclick="saveCust()">حفظ</button></div></div>
 <div class="modal" id="modal-delwh" onclick="if(event.target===this)closeModal('modal-delwh')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف مخزن</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">تحذير: هيتحذف المخزن وكل أرصدته. لا يمكن حذف المخزن الرئيسي.</p><select id="del-wh-select"></select><button class="btn-ghost-danger" onclick="chooseErase('del-wh-select','warehouse')">تحديد وحذف عدة مخازن</button><button class="btn-danger" onclick="deleteWarehouse()">تأكيد الحذف</button></div></div>
 <div class="modal" id="modal-delprod" onclick="if(event.target===this)closeModal('modal-delprod')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف منتج</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">راجع رصيد كل مخزن قبل تأكيد الحذف. الفواتير وسجلات الحركات تفضل محفوظة.</p><select id="del-pr-select"></select><button class="btn-ghost-danger" onclick="chooseErase('del-pr-select','product')">تحديد وحذف عدة منتجات</button><button class="btn-danger" onclick="deleteProduct()">معاينة الحذف</button></div></div>
@@ -905,7 +898,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.2 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.3 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1024,7 +1017,7 @@ if(prR.error)throw prR.error;
 db.products = [...new Set([...(prR.data||[]).map(p=>p.name),...(invR.data||[]).map(r=>r.product_name)])].sort((a,b)=>a.localeCompare(b,'ar'));
 db.productMap = Object.create(null);
 if (!prR.error) (prR.data || []).forEach(p => {
-db.productMap[p.name] = { unit:p.sale_mode,cart:p.carton_price,cartCost:p.carton_cost,code: p.code || '', price: num_(p.price), cost: num_(p.cost), margin: num_(p.margin_percent) };
+db.productMap[p.name] = { unit:p.sale_mode,cart:p.carton_price,cartCost:p.carton_cost,code: p.code || '', price: num_(p.price), cost: num_(p.cost), margin:profitAmount(p.price,p.cost),cartMargin:profitAmount(p.carton_price,p.carton_cost) };
 });
 db._expLoaded = false;
 }
@@ -1117,7 +1110,10 @@ document.getElementById('inv-prod').innerHTML = prOpts;
 document.getElementById('ret-prod').innerHTML = prOpts;
 document.getElementById('stk-prod').innerHTML = prOpts;
 document.getElementById('pt-product').innerHTML = prOpts;
-document.getElementById('pp-prod').innerHTML = prOpts;loadProductPricing();
+const pricing=elBy('pp-prod'),priorProduct=pricing.value;
+pricing.innerHTML=prOpts;
+if(db.products.includes(priorProduct))pricing.value=priorProduct;
+loadProductPricing();
 enhanceProductSelects();
 populateProductCodesDatalist();
 document.getElementById('del-pr-select').innerHTML = buildProductOptions(Array.from(new Set([...(db.products || []), ...Object.keys(db.productMap || {})])).sort(), false) || '<option value="">لا يوجد منتجات</option>';
@@ -1180,7 +1176,64 @@ function pref(n){
  try{const old=JSON.parse(localStorage.getItem(unitKey(n)));if(old&&['p','c','both'].includes(old.unit))return {...old,local:true}}catch{}
  return {unit:'both',cart:'',cost:''}
 }
-function toggleAlt(k){elBy(k+'-alt').hidden=elBy(k+'-unit').value!=='both'}
+function phoneDigits(v){
+ return String(v??'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/[^0-9]/g,'')
+}
+function cleanPhone(input){
+ const old=input.value,clean=phoneDigits(old);
+ if(clean!==old){
+  const pos=phoneDigits(old.slice(0,input.selectionStart??old.length)).length;
+  input.value=clean;
+  input.setSelectionRange?.(pos,pos)
+ }
+ return clean
+}
+// margin_percent is the historical column name for a currency amount.
+function profitAmount(price,cost){
+ if(price==null||cost==null||price===''||cost===''||![+price,+cost].every(n=>Number.isFinite(n)&&n>=0))return null;
+ const diff=Number(price)-Number(cost);
+ return Number(diff.toPrecision(14))
+}
+function displayProfit(amount){
+ if(amount==null)return '';
+ return amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8,useGrouping:false})
+}
+function putProfit(id,amount){
+ const x=elBy(id);x.value=displayProfit(amount);
+ x.dataset.loss=amount<0?'yes':'no';
+ x.title=amount<0?'خسارة لكل وحدة':amount==null?'أدخل التكلفة وسعر البيع':'ربح كل وحدة بالجنيه'
+}
+function refreshProfit(k){
+ const read=s=>elBy(k+'-'+s).value;
+ const unit=read('unit')==='c'?'الكرتونة':'القطعة';
+ for(const [suffix,name] of [['cost','تكلفة '],['price','سعر بيع '],['margin','ربح ']])elBy(k+'-'+suffix+'-label').textContent=name+unit;
+ const amount=profitAmount(read('price'),read('cost'));
+ putProfit(k+'-margin',amount);
+ const cart=read('unit')==='both'?profitAmount(read('cartprice'),read('cartcost')):null;
+ putProfit(k+'-cartmargin',cart);
+ if(amount<0)elBy(k+'-margin-label').textContent='خسارة '+unit;
+ elBy(k+'-cartmargin-label').textContent=cart<0?'خسارة الكرتونة':'ربح الكرتونة';
+ return amount
+}
+function toggleAlt(k){
+ elBy(k+'-alt').hidden=elBy(k+'-unit').value!=='both';
+ refreshProfit(k)
+}
+function listProfit(){
+ const product=db.productMap[elBy('pli-prod').value];
+ const amount=profitAmount(elBy('pli-price').value,product?.cost);
+ putProfit('pli-profit',amount);
+ const unit=product?.unit==='c'?'الكرتونة':'القطعة';
+ elBy('pli-profit-label').textContent=product?(amount<0?'خسارة ':'ربح ')+unit:'ربح الوحدة';
+ elBy('pli-price-label').textContent=product?'سعر بيع '+unit:'سعر البيع';
+ return amount
+}
+function listRowProfit(input){
+ const val=profitAmount(input.value,db.productMap[input.dataset.name]?.cost);
+ const out=elBy('profit-list-'+input.dataset.row);
+ out.textContent=displayProfit(val)||'—';out.dataset.loss=val<0?'yes':'no';
+ return val
+}
 function unitValues(k){
  const u=elBy(k+'-unit').value;
  const val=s=>{const x=elBy(k+'-'+s);if(x.validity?.badInput||+x.value<0)throw Error('قيمة غير صالحة');return x.value===''?null:Number(x.value)};
@@ -1203,13 +1256,10 @@ const name = document.getElementById('pp-prod').value;
 const p = db.productMap[name] || { code: '', price: 0, cost: 0, margin: 0 };
 document.getElementById('pp-code').value = p.code || '';
 document.getElementById('pp-cost').value = p.cost || 0;
-document.getElementById('pp-margin').value = p.margin || 0;
-document.getElementById('pp-price').value = p.price || 0;
-}
-function autoCalcPpPrice() {
-const cost = num_(document.getElementById('pp-cost').value);
-const margin = num_(document.getElementById('pp-margin').value);
-document.getElementById('pp-price').value = (cost + margin).toFixed(2);
+
+elBy('pp-price').value=name?p.price:'';
+if(!name)elBy('pp-cost').value='';
+refreshProfit('pp');
 }
 async function saveProductPricing() {
 if(elBy('pp-unit').value==='both' && +elBy('pp-cartprice').value<0)return toast('سعر الكرتونة غير صالح',true);
@@ -1217,7 +1267,8 @@ const name = document.getElementById('pp-prod').value;
 if (!name) return toast("اختر منتجاً أولاً", true);
 const code = str_(document.getElementById('pp-code').value);
 const cost = num_(document.getElementById('pp-cost').value);
-const margin = num_(document.getElementById('pp-margin').value);
+const margin=refreshProfit('pp');
+if(margin===null)return toast('أدخل التكلفة وسعر البيع بقيم صحيحة، واكتب صفر لو القيمة صفر',true);
 const price = num_(document.getElementById('pp-price').value);
 if(cost<0||price<0)return toast('راجع السعر والتكلفة',true);
 const dupC2 = code ? findDupCode_(code, name) : null;
@@ -1260,7 +1311,7 @@ const exact = list.find(n => normS_((db.productMap[n] || {}).code || '') === nq 
 picked = exact || (list.length === 1 ? list[0] : null);
 if (picked) sel.value = picked;
 }
-if (picked && !opts.silent) sel.dispatchEvent(new Event('change'));
+if ((picked || (selId==='pp-prod' && cur!==sel.value)) && !opts.silent) sel.dispatchEvent(new Event('change'));
 return picked;
 }
 function enhanceProductSelects() {
@@ -1395,7 +1446,7 @@ if (client.governorate && !govEl.value) govEl.value = client.governorate;
 const agentEl = document.getElementById('s-agent');
 if (client.agent && !agentEl.value) agentEl.value = client.agent;
 const phoneEl = document.getElementById('s-phone');
-if (client.phone && !phoneEl.value) phoneEl.value = client.phone;
+if (client.phone && !phoneEl.value) phoneEl.value = phoneDigits(client.phone);
 }
 /* ✅ التعديل 1: تمرير المصفوفات كـ JSON.stringify لحل مشكلة overload */
 const runningActions=new Set();
@@ -1409,7 +1460,7 @@ async function commitSale() {
 const warehouse = document.getElementById('s-warehouse').value;
 const client = str_(document.getElementById('s-client').value);
 const gov = document.getElementById('s-gov').value;
-const phone = document.getElementById('s-phone').value;
+const phone = cleanPhone(elBy('s-phone'));
 const agent = document.getElementById('s-agent').value;
 const paid = num_(document.getElementById('s-paid').value);
 const discount = num_(document.getElementById('s-discount').value);
@@ -1542,7 +1593,7 @@ setTimeout(() => { if (pdfWindow.downloadPDF) pdfWindow.downloadPDF(); }, 1500);
 });
 }
 function normalizeEgyptPhone(phone) {
-let p = str_(phone).replace(/[^0-9]/g, '');
+let p = phoneDigits(phone);
 if (!p) return '';
 if (p.startsWith('0')) p = '20' + p.slice(1);
 else if (!p.startsWith('20')) p = '20' + p;
@@ -1875,7 +1926,7 @@ pendingEditSaleIds = group.items.map(i => i.id);
 document.getElementById('s-warehouse').value = group.warehouse;
 document.getElementById('s-client').value = group.client;
 document.getElementById('s-gov').value = group.gov || '';
-document.getElementById('s-phone').value = group.phone || '';
+document.getElementById('s-phone').value = phoneDigits(group.phone);
 document.getElementById('s-agent').value = group.agent || '';
 document.getElementById('s-paid').value = group.paid;
 document.getElementById('s-discount').value = num_(group.discount) || 0;
@@ -2735,11 +2786,6 @@ document.getElementById('new-wh').value = '';
 await refreshDataOnly({ static: true });
 } catch (e) { errH(e); }
 }
-function autoCalcNewProdPrice() {
-const cost = num_(document.getElementById('new-pr-cost').value);
-const margin = num_(document.getElementById('new-pr-margin').value);
-document.getElementById('new-pr-price').value = (cost + margin).toFixed(2);
-}
 async function saveProd(){return singleWrite('saveProd',do_saveProd)}
 async function do_saveProd() {
 if(elBy('new-pr-unit').value==='both' && +elBy('new-pr-cartprice').value<0)return toast('سعر الكرتونة غير صالح',true);
@@ -2748,7 +2794,8 @@ const code = str_(document.getElementById('new-pr-code').value);
 const carton = num_(document.getElementById('new-pr-c').value);
 const piece = num_(document.getElementById('new-pr-p').value);
 const cost = num_(document.getElementById('new-pr-cost').value);
-const margin = num_(document.getElementById('new-pr-margin').value);
+const margin=refreshProfit('new-pr');
+if(margin===null)return toast('أدخل التكلفة وسعر البيع بقيم صحيحة، واكتب صفر لو القيمة صفر',true);
 const price = num_(document.getElementById('new-pr-price').value);
 if (!name) return;
 const dupN = findDupName_(name);
@@ -2769,9 +2816,7 @@ document.getElementById('new-pr').value = '';
 document.getElementById('new-pr-code').value = '';
 document.getElementById('new-pr-c').value = '';
 document.getElementById('new-pr-p').value = '';
-document.getElementById('new-pr-cost').value = '0';
-document.getElementById('new-pr-margin').value = '0';
-document.getElementById('new-pr-price').value = '0';
+elBy('new-pr-cost').value=elBy('new-pr-price').value='';refreshProfit('new-pr');
 await refreshDataOnly({ static: true, stock: true });
 } catch (e) { errH(e); }
 }
@@ -2816,7 +2861,7 @@ const listOpts = '<option value="">اختر</option>' + db.productLists.map(l =>
 document.getElementById('pli-list').innerHTML = listOpts;
 document.getElementById('plb-list').innerHTML = listOpts;
 const prOpts = buildProductOptions(db.products, true);
-document.getElementById('pli-prod').innerHTML = prOpts;
+document.getElementById('pli-prod').innerHTML = prOpts;onListProdChange();
 const nowY = new Date().getFullYear();
 ['cmp-year', 'cret-s-year', 'exp-s-year'].forEach(id => {
 const el = document.getElementById(id);
@@ -2951,7 +2996,7 @@ async function saveRouteClient() {
 const routeId = document.getElementById('rc-route').value;
 const client = str_(document.getElementById('rc-client').value);
 const address = str_(document.getElementById('rc-address').value);
-const phone = str_(document.getElementById('rc-phone').value);
+const phone = cleanPhone(elBy('rc-phone'));
 if (!routeId) return toast("اختر خط سير", true);
 if (!client) return toast("اكتب اسم العميل", true);
 showL();
@@ -3027,14 +3072,14 @@ function onListProdChange() {
 const name = document.getElementById('pli-prod').value;
 const p = db.productMap[name];
 document.getElementById('pli-code').value = (p && p.code) || '';
-document.getElementById('pli-price').value = p ? num_(p.price) : 0;
+document.getElementById('pli-price').value = p ? num_(p.price) : '';listProfit();
 }
 function onListCodeInput() {
 const typed = str_(document.getElementById('pli-code').value);
-const match = filterProductSelect('pli-prod', typed, { silent: true });
-if (match) {
-document.getElementById('pli-price').value = num_((db.productMap[match] || {}).price);
-}
+filterProductSelect('pli-prod', typed, {silent:true});
+const pick=db.productMap[elBy('pli-prod').value];
+elBy('pli-price').value=pick?pick.price:'';
+listProfit()
 }
 async function paged(query,key='id'){
  try{
@@ -3189,9 +3234,10 @@ const listId = document.getElementById('pli-list').value;
 const product = document.getElementById('pli-prod').value;
 const price = num_(document.getElementById('pli-price').value);
 const qty = num_(document.getElementById('pli-qty').value);
-const profit = num_(document.getElementById('pli-profit').value);
+const profit = listProfit();
 if (!listId) return toast("اختر ليستة", true);
 if (!product) return toast("اختر منتجاً", true);
+if (profit===null||qty<0)return toast('راجع سعر البيع والكمية وتكلفة المنتج',true);
 showL();
 try {
 const { error } = await withoutRetry(() => sb.from('product_list_items').insert({ list_id: Number(listId), product_name: product, price, qty, profit }));
@@ -3203,7 +3249,7 @@ toast("تم الإضافة");
 document.getElementById('pli-code').value = '';
 document.getElementById('pli-price').value = '0';
 document.getElementById('pli-qty').value = '0';
-document.getElementById('pli-profit').value = '0';
+elBy('pli-prod').value='';onListProdChange();
 if (document.getElementById('plb-list').value === String(listId)) { await loadProductListItems(); } else { hideL(); }
 } catch (e) { errH(e); }
 }
@@ -3217,12 +3263,12 @@ const { data, error } = await paged(sb.from('product_list_items').select('*').eq
 if (error) throw error;
 const rows = data || [];
 box.innerHTML = rows.length ? `
-<div style="overflow-x:auto;"><table><thead><tr><th>الكود</th><th>المنتج</th><th>السعر (قابل للتعديل)</th><th>العدد</th><th>الربح</th><th></th></tr></thead>
+<div style="overflow-x:auto;"><table><thead><tr><th>الكود</th><th>المنتج</th><th>السعر (قابل للتعديل)</th><th>العدد</th><th>ربح الوحدة</th><th></th></tr></thead>
 <tbody>${rows.map(r => `
 <tr>
 <td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td>${esc(r.product_name)}</td>
-<td><input type="number" step="any" min="0" id="plp-${r.id}" value="${num_(r.price)}" style="width:90px; margin:0; padding:5px;"></td>
-<td>${num_(r.qty)}</td><td>${num_(r.profit).toFixed(2)}</td>
+<td><input type="number" step="any" min="0" id="plp-${r.id}" data-name="${esc(r.product_name)}" data-row="${r.id}" oninput="listRowProfit(this)" value="${num_(r.price)}" style="width:90px; margin:0; padding:5px;"></td>
+<td>${num_(r.qty)}</td><td dir="ltr" id="profit-list-${r.id}">${displayProfit(profitAmount(r.price,db.productMap[r.product_name]?.cost))||'—'}</td>
 <td><div class="btn-group" style="margin:0; flex-wrap:nowrap;"><button style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="updateListItemPrice(${r.id})">💾 سعر</button><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" data-kind="listItem" data-target="${r.id}" onclick="deleteProductListItem(${r.id})">🗑️</button></div></td>
 </tr>`).join('')}</tbody></table></div>
 ` : `<p style="color:var(--muted); text-align:center;">لا يوجد منتجات</p>`;
@@ -3232,10 +3278,11 @@ hideL();
 async function updateListItemPrice(id) {
 const el = document.getElementById('plp-' + id);
 if (!el) return;
-const price = num_(el.value);
+const price = num_(el.value),profit=listRowProfit(el);
+if(profit===null)return toast('راجع سعر البيع وتكلفة المنتج',true);
 showL();
 try {
-const { data, error } = await withoutRetry(() => sb.from('product_list_items').update({ price }).eq('id', id).select());
+const { data, error } = await withoutRetry(() => sb.from('product_list_items').update({ price,profit }).eq('id', id).select());
 if (error) throw error;
 if (!data || !data.length) throw new Error("تعذر تعديل السعر (راجع صلاحيات UPDATE للجدول في Supabase)");
 toast("تم تعديل السعر");
@@ -4491,4 +4538,14 @@ new MutationObserver(events=>{
 }).observe(document.body,{subtree:true,childList:true});
 </script>
 
+<style>
+.profit-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-items:end;margin:10px 0 16px}
+.profit-fields label{font-size:13px;display:block}
+.profit-fields input{padding:10px 6px;text-align:center;font-variant-numeric:tabular-nums}
+input.calc-profit[readonly]{background:#e2f6ed!important;color:#086044!important;font-weight:800;border-color:#9edbc3!important;opacity:1}
+input.calc-profit[data-loss=yes],td[data-loss=yes]{background:#ffeded!important;color:#9f231b!important;border-color:#f4b3a7!important}
+#modal-prod .card{max-width:540px!important;max-height:90vh;overflow:auto}
+#pp-alt[hidden],#new-pr-alt[hidden]{display:none!important}
+@media(max-width:480px){.profit-fields{gap:5px}.profit-fields label{font-size:12px}.profit-fields input{font-size:14px!important;padding-inline:2px!important}}
+</style>
 </body></html>
