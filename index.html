@@ -176,8 +176,9 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>المنتج *</label><select id="inv-prod"></select></div>
 <div><label>كرتونة</label><input type="number" id="inv-c" value="0" min="0"></div>
 <div><label>قطعة</label><input type="number" id="inv-p" value="0" min="0"></div>
-<div><label>حد التنبيه</label><input type="number" id="inv-m" value="10" min="0"></div>
+<div><label>حد التنبيه</label><input type="number" id="inv-m" placeholder="بدون تغيير" min="0" step="1" inputmode="numeric"></div>
 </div>
+<button id="openPrices" type="button" onclick="openBatchPricing()">تعديل أسعار عدة أصناف</button>
 <button onclick="submitInv()" style="margin-top:15px; width:100%;">📤 حفظ التوريد</button>
 <div id="last-inv-addition-container" style="margin-top: 15px;"></div>
 <h4 style="color:var(--accent2); margin-top:20px; margin-bottom:10px; font-size:14px;">إدارة المخازن والمنتجات</h4>
@@ -271,7 +272,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px;">
 <div><label>كرتونة جديدة</label><input type="number" id="stk-edit-carton" min="0" value="0"></div>
 <div><label>قطعة جديدة</label><input type="number" id="stk-edit-piece" min="0" value="0"></div>
-<div><label>حد تنبيه جديد</label><input type="number" id="stk-edit-min" min="0" value="10"></div>
+<div><label>حد تنبيه جديد</label><input type="number" id="stk-edit-min" min="0" placeholder="15" inputmode="numeric"></div>
 </div>
 <div class="btn-group" style="margin-top:10px;">
 <button onclick="updateStockQuantity()">💾 حفظ التعديل</button>
@@ -318,7 +319,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 <div class="grid-2" style="margin-top:10px;">
 <div><label>المنتج *</label><select id="ret-prod"></select></div>
-<div><label>حد التنبيه الجديد</label><input type="number" id="ret-m" value="10"></div>
+<div><label>حد التنبيه الجديد</label><input type="number" id="ret-m" placeholder="بدون تغيير" min="0" step="1" inputmode="numeric"></div>
 </div>
 <div class="grid-2" style="margin-top:10px;">
 <div><label>كرتونة مرتجعة</label><input type="number" id="ret-c" value="0" min="0"></div>
@@ -753,7 +754,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 </div>
 <div class="modal" id="modal-wh" onclick="if(event.target===this)closeModal('modal-wh')"><div class="card" style="max-width:450px;"><h3>مخزن جديد</h3><input type="text" id="new-wh" placeholder="اسم المخزن"><button onclick="saveWh()">حفظ</button></div></div>
-<div class="modal" id="modal-prod" onclick="if(event.target===this)closeModal('modal-prod')"><div class="card" style="max-width:450px;"><h3>منتج جديد</h3><input type="text" id="new-pr" placeholder="اسم المنتج"><input type="text" id="new-pr-code" placeholder="كود المنتج (اختياري)"><div class="unitprefs"><label>وحدة البيع</label><select id="new-pr-unit" onchange="toggleAlt('new-pr')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><small>الربح لكل وحدة بالجنيه = سعر البيع − التكلفة</small></div><div class="profit-fields"><div><label id="new-pr-cost-label" for="new-pr-cost">تكلفة القطعة</label><input id="new-pr-cost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="0.00"></div><div><label id="new-pr-price-label" for="new-pr-price">سعر بيع القطعة</label><input id="new-pr-price" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="0.00"></div><div><label id="new-pr-margin-label" for="new-pr-margin">ربح القطعة</label><input id="new-pr-margin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div><div id="new-pr-alt"><div class="profit-fields"><div><label id="new-pr-cartcost-label" for="new-pr-cartcost">تكلفة الكرتونة</label><input id="new-pr-cartcost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="اختياري"></div><div><label id="new-pr-cartprice-label" for="new-pr-cartprice">سعر بيع الكرتونة</label><input id="new-pr-cartprice" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="اختياري"></div><div><label id="new-pr-cartmargin-label" for="new-pr-cartmargin">ربح الكرتونة</label><input id="new-pr-cartmargin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div></div><div class="grid-2"><div><label>رصيد أول المدة بالكرتونة</label><input type="number" min="0" id="new-pr-c" placeholder="0"></div><div><label>رصيد أول المدة بالقطعة</label><input type="number" min="0" id="new-pr-p" placeholder="0"></div></div><button onclick="saveProd()">حفظ</button></div></div>
+<div class="modal" id="modal-prod" onclick="if(event.target===this)closeModal('modal-prod')"><div class="card" style="max-width:450px;"><h3>منتج جديد</h3><input type="text" id="new-pr" placeholder="اسم المنتج"><input type="text" id="new-pr-code" placeholder="كود المنتج (اختياري)"><div class="unitprefs"><label>وحدة البيع</label><select id="new-pr-unit" onchange="toggleAlt('new-pr')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><small>الربح لكل وحدة بالجنيه = سعر البيع − التكلفة</small></div><div class="profit-fields"><div><label id="new-pr-cost-label" for="new-pr-cost">تكلفة القطعة</label><input id="new-pr-cost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="0.00"></div><div><label id="new-pr-price-label" for="new-pr-price">سعر بيع القطعة</label><input id="new-pr-price" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="0.00"></div><div><label id="new-pr-margin-label" for="new-pr-margin">ربح القطعة</label><input id="new-pr-margin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div><div id="new-pr-alt"><div class="profit-fields"><div><label id="new-pr-cartcost-label" for="new-pr-cartcost">تكلفة الكرتونة</label><input id="new-pr-cartcost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="اختياري"></div><div><label id="new-pr-cartprice-label" for="new-pr-cartprice">سعر بيع الكرتونة</label><input id="new-pr-cartprice" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('new-pr')" placeholder="اختياري"></div><div><label id="new-pr-cartmargin-label" for="new-pr-cartmargin">ربح الكرتونة</label><input id="new-pr-cartmargin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div></div><div class="grid-2"><div><label>رصيد أول المدة بالكرتونة</label><input type="number" min="0" id="new-pr-c" placeholder="0"></div><div><label>رصيد أول المدة بالقطعة</label><input type="number" min="0" id="new-pr-p" placeholder="0"></div></div><div style="margin-top:12px;text-align:right"><label for="new-pr-min">الحد الأدنى للتنبيه</label><input type="number" min="0" step="1" id="new-pr-min" inputmode="numeric" placeholder="15" value="15"><small class="min-note">لو سبت الخانة فاضية، حد التنبيه هيكون ١٥.</small></div><button onclick="saveProd()">حفظ</button></div></div>
 <div class="modal" id="modal-cust" onclick="if(event.target===this)closeModal('modal-cust')"><div class="card" style="max-width:450px;"><h3>عميل جديد</h3><input type="text" id="new-cu" placeholder="اسم العميل"><input type="number" id="new-cu-d" placeholder="مديونية افتتاحية"><button onclick="saveCust()">حفظ</button></div></div>
 <div class="modal" id="modal-delwh" onclick="if(event.target===this)closeModal('modal-delwh')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف مخزن</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">تحذير: هيتحذف المخزن وكل أرصدته. لا يمكن حذف المخزن الرئيسي.</p><select id="del-wh-select"></select><button class="btn-ghost-danger" onclick="chooseErase('del-wh-select','warehouse')">تحديد وحذف عدة مخازن</button><button class="btn-danger" onclick="deleteWarehouse()">تأكيد الحذف</button></div></div>
 <div class="modal" id="modal-delprod" onclick="if(event.target===this)closeModal('modal-delprod')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف منتج</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">راجع رصيد كل مخزن قبل تأكيد الحذف. الفواتير وسجلات الحركات تفضل محفوظة.</p><select id="del-pr-select"></select><button class="btn-ghost-danger" onclick="chooseErase('del-pr-select','product')">تحديد وحذف عدة منتجات</button><button class="btn-danger" onclick="deleteProduct()">معاينة الحذف</button></div></div>
@@ -898,7 +899,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.3 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.4 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1687,7 +1688,7 @@ const warehouse = document.getElementById('stk-wh').value;
 const product = document.getElementById('stk-prod').value;
 const carton = num_(document.getElementById('stk-edit-carton').value);
 const piece = num_(document.getElementById('stk-edit-piece').value);
-const min = num_(document.getElementById('stk-edit-min').value);
+const min=alertLimit('stk-edit-min',15);if(min===undefined)return;
 if(![carton,piece].every(x=>Number.isSafeInteger(x)&&x>=0)||min<0)return toast('راجع الرصيد وحد التنبيه',true);
 const ok = await confirmModal(`تعديل رصيد "${product}" في "${warehouse}" ليصبح: ${carton}ك و ${piece}ق؟`);
 if (!ok) return;
@@ -1712,7 +1713,7 @@ const warehouse = document.getElementById('inv-wh').value;
 const product = document.getElementById('inv-prod').value;
 const carton = num_(document.getElementById('inv-c').value);
 const piece = num_(document.getElementById('inv-p').value);
-const min = num_(document.getElementById('inv-m').value);
+const min=alertLimit('inv-m',null);if(min===undefined)return;
 if (!product) return toast("اختر منتج", true);
 if(![carton,piece].every(x=>Number.isSafeInteger(x)&&x>=0)||min<0)return toast('راجع الرصيد وحد التنبيه',true);
 if (carton === 0 && piece === 0) return toast("أدخل كمية أكبر من صفر", true);
@@ -1725,7 +1726,7 @@ if(error)throw error;
 const logId = (data && data.log_id) || null;
 saveLastInvAddition({ warehouse, product, carton, piece, min, timestamp, logId, fromMain });
 document.getElementById('inv-c').value = '0';
-document.getElementById('inv-p').value = '0';
+document.getElementById('inv-p').value = '0';elBy('inv-m').value='';
 toast(fromMain ? "تم التوريد وخصمه من المخزن الرئيسي" : "تم التوريد بنجاح");
 await refreshDataOnly({ stock: true });
 } catch (e) { errH(e); }
@@ -1771,7 +1772,7 @@ document.getElementById('inv-wh').value = lastInvAddition.warehouse;
 document.getElementById('inv-prod').value = lastInvAddition.product;
 document.getElementById('inv-c').value = lastInvAddition.carton;
 document.getElementById('inv-p').value = lastInvAddition.piece;
-document.getElementById('inv-m').value = lastInvAddition.min;
+document.getElementById('inv-m').value = '';
 safeStorage.removeItem('lastInvAddition-v9');
 lastInvAddition = null;
 renderLastInvAddition();
@@ -1786,7 +1787,7 @@ const destWh = document.getElementById('ret-wh-dest').value;
 const product = document.getElementById('ret-prod').value;
 const retC = num_(document.getElementById('ret-c').value);
 const retP = num_(document.getElementById('ret-p').value);
-const minAlert = num_(document.getElementById('ret-m').value);
+const minAlert=alertLimit('ret-m',null);if(minAlert===undefined)return;
 if (!product || !srcWh || !destWh) return toast("أكمل جميع البيانات", true);
 if (srcWh === destWh) return toast("لا يمكن أن يكون المخزن المرسل هو نفسه المستلم", true);
 if (retC < 0 || retP < 0) return toast("لا يمكن إدخال كمية سالبة", true);
@@ -1797,7 +1798,7 @@ const { error } = await withoutRetry(() => sb.rpc('rpc_transfer_return', {
 p_src_wh: srcWh, p_dest_wh: destWh, p_product: product, p_carton: retC, p_piece: retP, p_min_alert: minAlert
 }));
 if (error) throw new Error(error.message || "فشل تنفيذ عملية نقل المرتجع");
-toast("تم نقل المرتجع بنجاح");
+elBy('ret-m').value='';toast("تم نقل المرتجع بنجاح");
 await refreshDataOnly({ stock: touchesMain(srcWh, destWh), analytics: true });
 } catch (e) { errH(e); }
 }
@@ -2768,7 +2769,7 @@ document.getElementById('s-client').addEventListener('blur', function() {
 checkClientNameSimilarity();
 autoFillClientData();
 });
-function openModal(id) { document.getElementById(id).classList.add('open'); }
+function openModal(id) { if(id==='modal-prod')elBy('toast').style.display='none';document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 async function saveWh(){return singleWrite('saveWh',do_saveWh)}
 async function do_saveWh() {
@@ -2786,8 +2787,127 @@ document.getElementById('new-wh').value = '';
 await refreshDataOnly({ static: true });
 } catch (e) { errH(e); }
 }
+function alertLimit(id,emptyValue){
+ const f=elBy(id);
+ if(f.validity.badInput || (f.value!==''&&(!Number.isSafeInteger(f.valueAsNumber)||f.valueAsNumber<0))){
+  f.focus();toast('حد التنبيه لازم يكون عدد صحيح من صفر فأكثر',true);return undefined;
+ }
+ return f.value===''?emptyValue:f.valueAsNumber;
+}
+async function openBatchPricing(){
+ if(CURRENT_ROLE!=='admin'||elBy('priceBatch'))return;
+ return singleWrite('openPriceBatch',async()=>{
+  showL();
+  let data;
+  try{
+   const res=await paged(sb.from('products').select('id,name,code,sale_mode,cost,price,carton_cost,carton_price'));
+   if(res.error)throw res.error;
+   data=res.data.sort((a,b)=>a.name.localeCompare(b.name,'ar',{numeric:true}));
+  }catch(e){return errH(e)}finally{hideL()}
+  if(CURRENT_ROLE!=='admin'||!data.length)return toast('لا توجد منتجات للتعديل',true);
+  const modal=document.createElement('div');modal.className='x-ov';modal.id='priceBatch';
+  modal.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="bpTitle">
+   <header><h3 id="bpTitle">تعديل أسعار عدة أصناف</h3>
+   <p>عدّل التكلفة أو سعر البيع بالجنيه. الربح بيتحسب تلقائيًا لكل وحدة.</p>
+   <input id="bpQuery" type="search" autocomplete="off" aria-label="ابحث بالاسم أو الكود" placeholder="ابحث باسم الصنف أو الكود">
+   <div class="bp-actions"><span id="bpCount" aria-live="polite"></span><button id="bpFilter" aria-pressed="false">المعدّلة فقط</button></div></header>
+   <div id="bpList"></div>
+   <footer><p role="alert" id="bpError"></p><div class="bp-actions"><button id="bpSave" disabled>حفظ التعديلات</button><button id="bpClose">إلغاء</button></div></footer>
+  </section>`;
+  const q=s=>modal.querySelector(s),box=q('#bpList'),save=q('#bpSave'),filter=q('#bpFilter'),search=q('#bpQuery'),msg=q('#bpError');
+  const normal=v=>normS_(v).replace(/[٠-٩۰-۹]/g,ch=>String(ch.charCodeAt(0)&15));
+  let busy=false,only=false;
+  const n=x=>x==null?null:Number(x);
+  const rows=data.map(p=>{
+   const node=document.createElement('article'),mode=p.sale_mode||'both',old=[p.sale_mode,n(p.cost),n(p.price),n(p.carton_cost),n(p.carton_price)];
+   const label=p.code?p.code+' — '+p.name:p.name;
+   const units=mode==='both'?['قطعة','كرتونة']:[mode==='c'?'كرتونة':'قطعة'];
+   const pair=(unit,j)=>{
+    const input=(i,title)=>`<label>${title}<input type="number" min="0" step="any" inputmode="decimal" dir="ltr" aria-label="${esc(title+' '+unit+' '+label)}" value="${old[i+1]??''}" placeholder="—" data-index="${i}"></label>`;
+    return `<div class="bp-unit"><b>${unit}</b>${input(2*j,'التكلفة')}${input(2*j+1,'سعر البيع')}<div><span>الربح</span><output dir="ltr"></output></div></div>`
+   };
+   node.innerHTML=`<div class="bp-name"><strong>${esc(p.name)}</strong>${p.code?'<bdi>'+esc(p.code)+'</bdi>':''}<button type="button" hidden>تراجع</button></div>${units.map(pair).join('')}`;
+   const inputs=[...node.querySelectorAll('input')],undo=node.querySelector('button'),profits=[...node.querySelectorAll('output')];
+   const row={node,label,inputs,search:normal(label),dirty:false,invalid:false};
+   function read(){
+    const v=old.slice(1);row.invalid=false;
+    inputs.forEach((f,i)=>{
+     const bad=f.validity.badInput||f.value!==''&&(!Number.isFinite(f.valueAsNumber)||f.valueAsNumber<0)||f.value===''&&(i<2||old[i+1]!=null);
+     v[i]=f.value===''?null:f.valueAsNumber;
+     f.setAttribute('aria-invalid',String(bad));row.invalid||=bad;
+    });
+    row.dirty=row.invalid||v.some((x,i)=>x!==old[i+1]);
+    node.classList.toggle('touched',row.dirty);undo.hidden=!row.dirty;
+    row.payload={id:p.id,name:p.name,old,prices:v};
+    profits.forEach((out,j)=>{
+     const diff=profitAmount(v[j*2+1],v[j*2]);
+     out.textContent=displayProfit(diff)||'—';out.classList.toggle('loss',diff<0);
+     out.previousElementSibling.textContent=diff<0?'خسارة':'الربح'
+    });
+    row.summary=units.flatMap((u,j)=>['التكلفة','البيع'].flatMap((title,t)=>{
+     const i=2*j+t;
+     return old[i+1]===v[i]?[]:[u+' • '+title+' من '+(old[i+1]??'—')+' إلى '+v[i]]
+    })).join('، ');
+   }
+   read();
+   node.oninput=()=>{read();msg.textContent='';update(false)};
+   undo.onclick=()=>{inputs.forEach((f,i)=>f.value=old[i+1]??'');read();msg.textContent='';update(true)};
+   box.append(node);return row
+  });
+  const empty=document.createElement('p');empty.textContent='لا توجد أصناف مطابقة';box.append(empty);
+  function update(rebuild){
+   const terms=normal(search.value).split(' ').filter(Boolean);
+   let count=0,visible=0;
+   for(const row of rows){
+    if(row.dirty)count++;
+    if(rebuild)row.node.hidden=only&&!row.dirty||!terms.every(x=>row.search.includes(x));
+    if(!row.node.hidden)visible++;
+   }
+   empty.hidden=visible>0;
+   q('#bpCount').textContent='ظاهر '+visible+' من '+rows.length+'  ·  معدّل '+count;
+   save.disabled=busy||count===0;save.textContent=count?'مراجعة وحفظ ('+count+')':'حفظ التعديلات';
+   filter.setAttribute('aria-pressed',String(only));filter.textContent=only?'كل الأصناف':'المعدّلة فقط'
+  }
+  search.oninput=()=>{update(true);box.scrollTop=0};
+  filter.onclick=()=>{only=!only;search.value='';update(true);box.scrollTop=0};
+  const prevOverflow=document.body.style.overflow;
+  function close(){modal.remove();document.body.style.overflow=prevOverflow;elBy('openPrices')?.focus({preventScroll:true})}
+  q('#bpClose').onclick=async()=>{if(busy||confirmBusy)return;if(!rows.some(r=>r.dirty)||await confirmModal('خروج بدون حفظ تعديلات الأسعار؟'))close()};
+  save.onclick=async()=>{
+   if(busy||confirmBusy||CURRENT_ROLE!=='admin')return;
+   const edited=rows.filter(r=>r.dirty),invalid=edited.find(r=>r.invalid);
+   if(!edited.length)return;
+   if(invalid){
+    only=false;search.value='';update(true);
+    msg.textContent='راجع التكلفة وسعر البيع للصنف «'+invalid.label+'». استخدم صفر لو القيمة صفر.';
+    invalid.inputs.find(f=>f.getAttribute('aria-invalid')==='true').focus();return
+   }
+   const changes=edited.map(r=>r.payload);
+   const text=edited.map(r=>'• '+r.label+'\n'+r.summary).join('\n');
+   busy=true;save.disabled=true;msg.textContent='';
+   try{
+    if(!await confirmModal('حفظ أسعار '+changes.length+' صنف؟ الفواتير المسجلة مش هتتغير.\n\n'+text))return;
+    showL();
+    const res=await sb.rpc('alaa_batch_prices',{changes});
+    if(res.error)throw res.error;
+    if(res.data!==changes.length)throw Error('تعذّر تأكيد الحفظ. راجع الأسعار قبل إعادة المحاولة.');
+    for(const {name,prices:[cost,price,cartCost,cart]} of changes){
+     if(db.productMap[name])Object.assign(db.productMap[name],{price,cost,cart,cartCost,margin:profitAmount(price,cost),cartMargin:profitAmount(cart,cartCost)})
+    }
+    if(changes.some(c=>c.name===elBy('pp-prod').value))loadProductPricing();
+    if(changes.some(c=>c.name===elBy('pli-prod').value))onListProdChange();
+    markAnalyticsDirty();close();
+    toast('تم تحديث أسعار '+changes.length+' صنف')
+   }catch(e){msg.textContent=e.message||'راجع الأسعار قبل إعادة المحاولة.'}
+   finally{busy=false;save.disabled=false;hideL()}
+  };
+  elBy('toast').style.display='none';document.body.style.overflow='hidden';document.body.appendChild(modal);update(true);
+ })
+}
+
 async function saveProd(){return singleWrite('saveProd',do_saveProd)}
 async function do_saveProd() {
+const limit=alertLimit('new-pr-min',15);if(limit===undefined)return;
 if(elBy('new-pr-unit').value==='both' && +elBy('new-pr-cartprice').value<0)return toast('سعر الكرتونة غير صالح',true);
 const name = str_(document.getElementById('new-pr').value);
 const code = str_(document.getElementById('new-pr-code').value);
@@ -2807,7 +2927,7 @@ try {
 const dbDup = await dbCheckDup_(name, code, null);
 if (dbDup.name) { hideL(); return toast(`⚠️ اسم المنتج "${dbDup.name}" موجود قبل كدا`, true); }
 if (dbDup.code) { hideL(); return toast(`⚠️ الكود "${code}" موجود قبل كدا للمنتج "${dbDup.code}"`, true); }
-const {error}=await sb.rpc('alaa_new_product',{item:{name,code:code||null,price,cost,margin_percent:margin,...unitValues('new-pr')},c:carton,p:piece});
+const {error}=await sb.rpc('alaa_new_product',{item:{name,code:code||null,price,cost,min_alert:limit,margin_percent:margin,...unitValues('new-pr')},c:carton,p:piece});
 if(error)throw error;
 safeStorage.removeItem(unitKey(name));elBy('new-pr-cartcost').value='';
 elBy('new-pr-unit').value='both';elBy('new-pr-cartprice').value='';toggleAlt('new-pr');
@@ -2815,7 +2935,7 @@ closeModal('modal-prod');
 document.getElementById('new-pr').value = '';
 document.getElementById('new-pr-code').value = '';
 document.getElementById('new-pr-c').value = '';
-document.getElementById('new-pr-p').value = '';
+document.getElementById('new-pr-p').value = '';elBy('new-pr-min').value='15';
 elBy('new-pr-cost').value=elBy('new-pr-price').value='';refreshProfit('new-pr');
 await refreshDataOnly({ static: true, stock: true });
 } catch (e) { errH(e); }
@@ -3953,13 +4073,13 @@ btn('☑️ اختيار عدة أصناف مرة واحدة',$('products-contai
  });
  calcTotals();
 }));
-btn('☑️ توريد عدة أصناف مرة واحدة',document.querySelector('[onclick="submitInv()"]'),()=>picker('توريد للمخزن المختار',async s=>{
+btn('☑️ توريد عدة أصناف مرة واحدة',$('openPrices'),()=>picker('توريد للمخزن المختار',async s=>{
  if(s.some(i=>+i.c<=0&&+i.u<=0))return toast('اكتب كمية لكل صنف محدد',true);
- const wh=$('inv-wh').value,failed=[];
- if(!confirm(`توريد ${s.length} صنف إلى ${wh}؟`))return;
- for(const it of s){$('inv-wh').value=wh;$('inv-prod').value=it.p;$('inv-c').value=it.c;$('inv-p').value=it.u;await submitInv();
+ const wh=$('inv-wh').value,failed=[],limit=alertLimit('inv-m',null);if(limit===undefined)return;
+ if(!confirm(`توريد ${s.length} صنف إلى ${wh}؟${limit===null?"":"\nتغيير حد التنبيه لكل الأصناف المحددة إلى "+limit+"؟"}`))return;
+ for(const it of s){$('inv-m').value=limit??'';$('inv-wh').value=wh;$('inv-prod').value=it.p;$('inv-c').value=it.c;$('inv-p').value=it.u;await submitInv();
   if($('inv-c').value!=='0'||$('inv-p').value!=='0')failed.push(it.p);$('inv-c').value=$('inv-p').value='0'}
- alert(failed.length?'لم يتم توريد:\n'+failed.join('\n'):'تم توريد كل الأصناف');
+ $('inv-m').value='';alert(failed.length?'لم يتم توريد:\n'+failed.join('\n'):'تم توريد كل الأصناف');
 }));
 /* أدوات حذف العناصر داخل أي نافذة طباعة */
 function tools(w){
@@ -4547,5 +4667,39 @@ input.calc-profit[data-loss=yes],td[data-loss=yes]{background:#ffeded!important;
 #modal-prod .card{max-width:540px!important;max-height:90vh;overflow:auto}
 #pp-alt[hidden],#new-pr-alt[hidden]{display:none!important}
 @media(max-width:480px){.profit-fields{gap:5px}.profit-fields label{font-size:12px}.profit-fields input{font-size:14px!important;padding-inline:2px!important}}
+#openPrices{margin-top:9px;background:#08685f;color:white}
+#priceBatch{padding:10px;background:#0b22388a;color:#142f47}
+#priceBatch section{background:#fff;width:min(760px,100%);height:min(850px,94vh);height:min(850px,94dvh);display:flex;flex-direction:column;border-radius:15px;overflow:hidden;text-align:right;box-shadow:0 16px 50px #0e304a42}
+#priceBatch header,#priceBatch footer{padding:14px 18px;flex-shrink:0}
+#priceBatch h3{font-size:19px;color:#085e57;margin:0}
+#priceBatch p{font-size:13px;color:#435e75;line-height:1.6;margin-top:3px}
+#priceBatch .bp-actions,#priceBatch .bp-name{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#priceBatch button{margin:0;min-height:40px;padding:7px 12px}
+#priceBatch #bpClose,#priceBatch #bpFilter,#priceBatch .bp-name button{width:auto;color:#175c73;background:#f1f7fb;border:1px solid #ccdee9}
+#priceBatch #bpFilter,#priceBatch .bp-name button{font-size:13px;min-height:32px;padding:3px 10px}
+#priceBatch #bpFilter[aria-pressed=true]{color:white;background:#08685f}
+#priceBatch #bpCount{font-size:13px;font-weight:bold;color:#315778}
+#priceBatch #bpQuery{margin:10px 0;padding:9px 12px}
+#priceBatch #bpList{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;background:#f0f5f9;padding:0 12px 10px;border-block:1px solid #dbe5ec}
+#priceBatch [hidden]{display:none!important}
+#priceBatch article{padding:12px 14px;margin-top:10px;border-radius:10px;border:1px solid #d5e2eb;background:white}
+#priceBatch article.touched{border-color:#148575;box-shadow:inset -3px 0 #148575}
+#priceBatch .bp-name{justify-content:flex-start;overflow-wrap:anywhere;line-height:1.55;font-size:15px}
+#priceBatch .bp-name bdi{font-size:13px;background:#eaf2f9;border-radius:6px;color:#204868;padding:3px 7px}
+#priceBatch .bp-name button{margin-right:auto}
+#priceBatch .bp-unit{display:grid;grid-template-columns:64px repeat(3,minmax(0,1fr));align-items:end;gap:10px;margin-top:8px}
+#priceBatch .bp-unit b{font-size:13px;color:#634616;margin-bottom:11px}
+#priceBatch .bp-unit label,#priceBatch .bp-unit span{color:#1e5774;font-size:13px;font-weight:bold}
+#priceBatch input[type=number],#priceBatch output{display:block;width:100%;min-width:0;margin-top:3px;height:42px;line-height:40px;font-size:16px;text-align:center;padding:0 4px;border-radius:8px;overflow:auto}
+#priceBatch input[aria-invalid=true]{border:2px solid #af302c}
+#priceBatch output{font-weight:bold;background:#e2f6ed;color:#096350}
+#priceBatch output.loss{color:#99201a;background:#ffebe7}
+#priceBatch #bpError:not(:empty){margin:0 0 8px;color:#962f28}
+#priceBatch #bpSave:disabled{background:#dce4eb;color:#425568;cursor:default}
+#new-pr-min{margin:4px 0 0}
+#modal-prod .min-note{display:block;font-size:12px;color:#415d73}
+@media(max-width:550px){#priceBatch{padding:5px}#priceBatch section{height:97vh;height:97dvh}#priceBatch header,#priceBatch footer{padding:10px 12px}#priceBatch article{padding:9px}#priceBatch #bpList{padding-inline:6px}#priceBatch .bp-unit{grid-template-columns:45px repeat(3,minmax(0,1fr));gap:5px}#priceBatch .bp-unit label,#priceBatch .bp-unit span{font-size:12px}#priceBatch .bp-name{font-size:14px}}
+@media(max-height:510px){#priceBatch header p,#priceBatch h3{display:none}#priceBatch header,#priceBatch footer{padding-block:5px}#priceBatch #bpQuery{margin:2px 0}}
+#toast{pointer-events:none}
 </style>
 </body></html>
