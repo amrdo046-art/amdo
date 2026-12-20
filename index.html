@@ -141,7 +141,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>المندوب</label><input type="text" id="s-agent" list="agents-datalist"><datalist id="agents-datalist"></datalist></div>
 <div><label>تاريخ ووقت الفاتورة</label><input type="datetime-local" id="s-invoice-date"></div>
 </div>
-<div id="products-container"></div>
+<div id="products-container"></div><button hidden id="removeLines" class="btn-danger" onclick="removeLinesNow()">إزالة السطور المحددة من الفاتورة</button>
 <button onclick="addProductRow()" style="background:transparent; border:1px solid var(--accent); color:var(--accent); width:auto; padding:8px 15px;">+ صنف جديد للفاتورة</button>
 <div class="grid" style="margin-top:20px; border-top:1px solid var(--border); padding-top:15px;">
 <div><label>خصم الفاتورة (مبلغ)</label><input type="number" id="s-discount" value="0" min="0" oninput="calcTotals()"></div>
@@ -255,7 +255,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div class="card">
 <h3 style="color:var(--accent); margin-bottom:15px;">🔍 البحث عن رصيد منتج</h3>
 <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 10px;">
-<div><label>المخزن</label><select id="stk-wh"></select></div>
+<div><label>المخزن</label><select id="stk-wh"></select><button class="btn-ghost-danger" onclick="chooseErase('stk-wh','stock')">تحديد وحذف عدة أصناف من هذا المخزن</button></div>
 <div><label>المنتج</label><select id="stk-prod"></select></div>
 </div>
 <button onclick="searchStock()" style="margin-top:10px; width:100%;">بحث عن الرصيد</button>
@@ -282,14 +282,14 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 <div class="card">
 <h3 style="color:var(--accent); margin-bottom:15px;">🏷️ كود وسعر وهامش الربح للمنتجات</h3>
-<div><label>اختر منتج</label><select id="pp-prod" onchange="loadProductPricing()"></select></div>
+<div class="unitprefs"><label>وحدة البيع</label><select id="pp-unit" onchange="toggleAlt('pp')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><div id="pp-alt"><label>سعر الكرتونة عند البيع بالوحدتين</label><input type="number" min="0" step="any" id="pp-cartprice" placeholder="أدخله هنا أو في الفاتورة"></div><small>عند اختيار الوحدتين، سعر البيع الأساسي للقطعة. الوحدة وسعر الكرتونة الإضافي محفوظان في هذا المتصفح.</small></div><div><label>اختر منتج</label><select id="pp-prod" onchange="loadProductPricing()"></select></div>
 <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-top:10px;">
 <div><label>كود المنتج</label><input type="text" id="pp-code"></div>
 <div><label>تكلفة الشراء</label><input type="number" id="pp-cost" value="0" min="0" oninput="autoCalcPpPrice()"></div>
 <div><label>الربح (رقم يضاف للتكلفة)</label><input type="number" id="pp-margin" value="0" min="0" oninput="autoCalcPpPrice()"></div>
 <div><label>سعر البيع</label><input type="number" id="pp-price" value="0" min="0"></div>
 </div>
-<button onclick="saveProductPricing()" style="margin-top:10px;">💾 حفظ الكود/السعر/الهامش</button>
+<button onclick="saveProductPricing()" style="margin-top:10px;">💾 حفظ الوحدة والكود والسعر والهامش</button>
 </div>
 <div class="card">
 <h3 style="color:var(--accent); margin-bottom:15px;">📄 تصدير PDF: المنتجات والأكواد والرصيد والمباع</h3>
@@ -719,7 +719,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div class="card">
 <h3 style="color:var(--accent)">📖 تصفح خطوط السير</h3>
 <div class="grid">
-<div><label>اختر خط السير</label><select id="rb-route" onchange="loadRouteClients()"></select></div>
+<div><label>اختر خط السير</label><select id="rb-route" onchange="loadRouteClients()"></select><button class="btn-ghost-danger" onclick="chooseErase('rb-route','route')">تحديد وحذف عدة خطوط سير</button></div>
 </div>
 <button class="btn-danger" onclick="deleteRoute()">🗑️ حذف خط السير ده بالكامل (مع كل عملائه)</button>
 <div id="rb-results" style="margin-top:12px;"></div>
@@ -750,7 +750,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div class="card">
 <h3 style="color:var(--accent)">📖 تصفح قوائم المنتجات</h3>
 <div class="grid">
-<div><label>اختر الليستة</label><select id="plb-list" onchange="loadProductListItems()"></select></div>
+<div><label>اختر الليستة</label><select id="plb-list" onchange="loadProductListItems()"></select><button class="btn-ghost-danger" onclick="chooseErase('plb-list','list')">تحديد وحذف عدة قوائم منتجات</button></div>
 </div>
 <div class="btn-group"><button class="btn-ghost" onclick="exportProductList('print')">🖨️ طباعة</button><button class="btn-ghost" onclick="exportProductList('pdf')">📄 حفظ PDF</button></div>
 <button class="btn-danger" onclick="deleteProductList()">🗑️ حذف الليستة دي بالكامل (مع كل منتجاتها)</button>
@@ -760,14 +760,14 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 </div>
 <div class="modal" id="modal-wh" onclick="if(event.target===this)closeModal('modal-wh')"><div class="card" style="max-width:450px;"><h3>مخزن جديد</h3><input type="text" id="new-wh" placeholder="اسم المخزن"><button onclick="saveWh()">حفظ</button></div></div>
-<div class="modal" id="modal-prod" onclick="if(event.target===this)closeModal('modal-prod')"><div class="card" style="max-width:450px;"><h3>منتج جديد</h3><input type="text" id="new-pr" placeholder="اسم المنتج"><input type="text" id="new-pr-code" placeholder="كود المنتج (اختياري)"><input type="number" id="new-pr-c" placeholder="كرتونة مبدئية"><input type="number" id="new-pr-p" placeholder="قطعة مبدئية"><div class="grid-2" style="margin-top:8px;"><div><label style="font-size:12px;">تكلفة الشراء</label><input type="number" id="new-pr-cost" value="0" min="0" oninput="autoCalcNewProdPrice()"></div><div><label style="font-size:12px;">الربح (رقم يضاف للتكلفة)</label><input type="number" id="new-pr-margin" value="0" min="0" oninput="autoCalcNewProdPrice()"></div></div><div><label style="font-size:12px;">سعر البيع</label><input type="number" id="new-pr-price" value="0" min="0"></div><button onclick="saveProd()">حفظ</button></div></div>
+<div class="modal" id="modal-prod" onclick="if(event.target===this)closeModal('modal-prod')"><div class="card" style="max-width:450px;"><h3>منتج جديد</h3><input type="text" id="new-pr" placeholder="اسم المنتج"><input type="text" id="new-pr-code" placeholder="كود المنتج (اختياري)"><div class="unitprefs"><label>وحدة البيع</label><select id="new-pr-unit" onchange="toggleAlt('new-pr')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><div id="new-pr-alt"><label>سعر الكرتونة عند البيع بالوحدتين</label><input type="number" min="0" step="any" id="new-pr-cartprice" placeholder="أدخله هنا أو في الفاتورة"></div><small>عند اختيار الوحدتين، سعر البيع الأساسي للقطعة. الوحدة وسعر الكرتونة الإضافي محفوظان في هذا المتصفح.</small></div><input type="number" id="new-pr-c" placeholder="كرتونة مبدئية"><input type="number" id="new-pr-p" placeholder="قطعة مبدئية"><div class="grid-2" style="margin-top:8px;"><div><label style="font-size:12px;">تكلفة الشراء</label><input type="number" id="new-pr-cost" value="0" min="0" oninput="autoCalcNewProdPrice()"></div><div><label style="font-size:12px;">الربح (رقم يضاف للتكلفة)</label><input type="number" id="new-pr-margin" value="0" min="0" oninput="autoCalcNewProdPrice()"></div></div><div><label style="font-size:12px;">سعر البيع</label><input type="number" id="new-pr-price" value="0" min="0"></div><button onclick="saveProd()">حفظ</button></div></div>
 <div class="modal" id="modal-cust" onclick="if(event.target===this)closeModal('modal-cust')"><div class="card" style="max-width:450px;"><h3>عميل جديد</h3><input type="text" id="new-cu" placeholder="اسم العميل"><input type="number" id="new-cu-d" placeholder="مديونية افتتاحية"><button onclick="saveCust()">حفظ</button></div></div>
-<div class="modal" id="modal-delwh" onclick="if(event.target===this)closeModal('modal-delwh')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف مخزن</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">تحذير: هيتحذف المخزن وكل أرصدته. لا يمكن حذف المخزن الرئيسي.</p><select id="del-wh-select"></select><button class="btn-danger" onclick="deleteWarehouse()">تأكيد الحذف</button></div></div>
-<div class="modal" id="modal-delprod" onclick="if(event.target===this)closeModal('modal-delprod')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف منتج</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">تحذير: هيتحذف المنتج من كل المخازن نهائياً.</p><select id="del-pr-select"></select><button class="btn-danger" onclick="deleteProduct()">تأكيد الحذف</button></div></div>
-<div class="modal" id="modal-accounts" onclick="if(event.target===this)closeModal('modal-accounts')"><div class="card" style="max-width:760px; max-height:85vh; overflow-y:auto;"><h3 style="color:var(--accent)">🛠️ إدارة الحسابات</h3><p style="color:var(--muted); font-size:12px; margin:8px 0;">تغيير كلمة المرور، تعطيل/تفعيل الحساب، أو حذفه نهائياً. التعطيل بيمنع الدخول بدون ما يمسح أي بيانات.</p><div id="acc-list" style="overflow-x:auto;">جاري التحميل...</div></div></div>
+<div class="modal" id="modal-delwh" onclick="if(event.target===this)closeModal('modal-delwh')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف مخزن</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">تحذير: هيتحذف المخزن وكل أرصدته. لا يمكن حذف المخزن الرئيسي.</p><select id="del-wh-select"></select><button class="btn-ghost-danger" onclick="chooseErase('del-wh-select','warehouse')">تحديد وحذف عدة مخازن</button><button class="btn-danger" onclick="deleteWarehouse()">تأكيد الحذف</button></div></div>
+<div class="modal" id="modal-delprod" onclick="if(event.target===this)closeModal('modal-delprod')"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">🗑️ حذف منتج</h3><p style="color:var(--muted); font-size:13px; margin:10px 0;">تحذير: هيتحذف المنتج من كل المخازن نهائياً.</p><select id="del-pr-select"></select><button class="btn-ghost-danger" onclick="chooseErase('del-pr-select','product')">تحديد وحذف عدة منتجات</button><button class="btn-danger" onclick="deleteProduct()">تأكيد الحذف</button></div></div>
+<div class="modal" id="modal-accounts" onclick="if(event.target===this)closeModal('modal-accounts')"><div class="card" style="max-width:760px; max-height:85vh; overflow-y:auto;"><h3 style="color:var(--accent)">🛠️ إدارة الحسابات</h3><p style="color:var(--muted); font-size:12px; margin:8px 0;">تغيير كلمة المرور، تعطيل/تفعيل الحساب، أو حذفه نهائياً. التعطيل بيمنع الدخول بدون ما يمسح أي بيانات.</p><button onclick="openModal('modal-newaccount')">حساب جديد</button><div id="acc-list" style="overflow-x:auto;">جاري التحميل...</div></div></div>
 <div class="modal" id="modal-chgpass" onclick="if(event.target===this)closeModal('modal-chgpass')"><div class="card" style="max-width:420px;"><h3 style="color:var(--accent)">🔑 تغيير كلمة المرور</h3><p id="cp-target" style="color:var(--muted); font-size:13px; margin:8px 0;"></p><input type="password" id="cp-pass" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)"><input type="password" id="cp-pass2" placeholder="تأكيد كلمة المرور الجديدة"><button onclick="saveAccPassword()">💾 حفظ كلمة المرور</button></div></div>
 <div class="modal" id="modal-mypass" onclick="if(event.target===this)closeModal('modal-mypass')"><div class="card" style="max-width:420px;"><h3 style="color:var(--accent)">🔑 تغيير كلمة مروري</h3><input type="password" id="mp-old" placeholder="كلمة المرور الحالية"><input type="password" id="mp-pass" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)"><input type="password" id="mp-pass2" placeholder="تأكيد كلمة المرور الجديدة"><button onclick="saveMyPassword()">💾 حفظ</button></div></div>
-<div class="modal" id="modal-newaccount" onclick="if(event.target===this)closeModal('modal-newaccount')"><div class="card" style="max-width:450px;"><h3 style="color:var(--accent)">👤 إنشاء حساب جديد (مدير / مندوب)</h3><p style="color:var(--muted); font-size:12px; margin:8px 0;">الحساب وكلمة المرور بيتعملوا مباشرة على Supabase.</p><input type="text" id="na-name" placeholder="الاسم بالكامل"><input type="email" id="na-email" placeholder="البريد الإلكتروني"><input type="password" id="na-password" placeholder="كلمة المرور (6 أحرف على الأقل)"><select id="na-role" style="margin-top:8px;"><option value="agent">مندوب</option><option value="admin">مدير</option></select><button onclick="createNewAccount()">💾 إنشاء الحساب</button></div></div>
+<div class="modal" id="modal-newaccount" onclick="if(event.target===this)closeModal('modal-newaccount')"><div class="card" style="max-width:450px;"><h3 style="color:var(--accent)">👤 إنشاء حساب جديد (مدير / مندوب)</h3><p style="color:var(--muted); font-size:12px; margin:8px 0;">الحساب وكلمة المرور بيتعملوا مباشرة على Supabase.</p><input type="text" id="na-name" placeholder="الاسم بالكامل"><input type="email" id="na-email" placeholder="البريد الإلكتروني"><input type="password" id="na-password" placeholder="كلمة المرور (6 أحرف على الأقل)"><select id="na-role" style="margin-top:8px;"><option value="agent">مندوب</option><option value="admin">مدير</option></select><p id="na-status" role="alert"></p><button id="na-submit" onclick="createNewAccount()">💾 إنشاء الحساب</button></div></div>
 <div class="modal" id="modal-confirm"><div class="card" style="max-width:450px;"><h3 style="color:var(--danger)">⚠️ تأكيد الإجراء</h3><p id="confirm-message" style="margin:15px 0; line-height:1.7; color:var(--text);"></p><div class="grid-2"><button class="btn-danger" id="confirm-yes">نعم، تأكيد</button><button class="btn-ghost" id="confirm-no">إلغاء</button></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -839,7 +839,7 @@ return code ? `${code} - ${p}` : p;
 }
 function buildProductOptions(list, withPlaceholder) {
 const placeholder = withPlaceholder ? '<option value="">اختر</option>' : '';
-return placeholder + (list || []).map(p => `<option value="${escAttr(p)}">${esc(productOptionLabel(p))}</option>`).join('');
+return placeholder + (list || []).map(p => `<option value="${esc(p)}">${esc(productOptionLabel(p))}</option>`).join('');
 }
 function assertDeleted(data, itemLabel) {
 if (!data || data.length === 0) {
@@ -1109,7 +1109,7 @@ document.getElementById('inv-prod').innerHTML = prOpts;
 document.getElementById('ret-prod').innerHTML = prOpts;
 document.getElementById('stk-prod').innerHTML = prOpts;
 document.getElementById('pt-product').innerHTML = prOpts;
-document.getElementById('pp-prod').innerHTML = prOpts;
+document.getElementById('pp-prod').innerHTML = prOpts;loadProductPricing();
 enhanceProductSelects();
 populateProductCodesDatalist();
 document.getElementById('del-pr-select').innerHTML = buildProductOptions(Array.from(new Set([...(db.products || []), ...Object.keys(db.productMap || {})])).sort(), false) || '<option value="">لا يوجد منتجات</option>';
@@ -1164,7 +1164,17 @@ if (dlNames) {
 dlNames.innerHTML = (db.products || []).map(n => `<option value="${escAttr(n)}"></option>`).join('');
 }
 }
+const elBy=id=>document.getElementById(id);
+function unitKey(n){return 'selling-v1:'+SUPABASE_URL+':'+n}
+function pref(n){try{return JSON.parse(localStorage.getItem(unitKey(n)))||{unit:'both'}}catch{return {unit:'both'}}}
+function toggleAlt(k){elBy(k+'-alt').hidden=elBy(k+'-unit').value!=='both'}
+function storeUnits(n,k){
+ const u=elBy(k+'-unit').value,v=elBy(k+'-cartprice').value;
+ try{localStorage.setItem(unitKey(n),JSON.stringify({unit:u,cart:u==='both'?v:''}))}catch{alert('تعذر حفظ الوحدة محلياً')}
+}
 function loadProductPricing() {
+const opt=pref(elBy('pp-prod').value);
+elBy('pp-unit').value=opt.unit;elBy('pp-cartprice').value=opt.cart||'';toggleAlt('pp');
 const name = document.getElementById('pp-prod').value;
 const p = db.productMap[name] || { code: '', price: 0, cost: 0, margin: 0 };
 document.getElementById('pp-code').value = p.code || '';
@@ -1178,6 +1188,7 @@ const margin = num_(document.getElementById('pp-margin').value);
 document.getElementById('pp-price').value = (cost + margin).toFixed(2);
 }
 async function saveProductPricing() {
+if(elBy('pp-unit').value==='both' && +elBy('pp-cartprice').value<0)return toast('سعر الكرتونة غير صالح',true);
 const name = document.getElementById('pp-prod').value;
 if (!name) return toast("اختر منتجاً أولاً", true);
 const code = str_(document.getElementById('pp-code').value);
@@ -1194,6 +1205,7 @@ const { error } = await withoutRetry(() => sb.from('products').upsert({
 name, code: code || null, price, cost, margin_percent: margin, updated_at: new Date().toISOString()
 }, { onConflict: 'name' }));
 if (error) throw error;
+storeUnits(name,'pp');
 toast("تم حفظ بيانات المنتج بنجاح");
 await refreshDataOnly({ static: true, analytics: true });
 } catch (e) { errH(e); }
@@ -1286,20 +1298,44 @@ d.innerHTML = `
 <input type="text" id="code-${rCnt}" list="prod-codes-datalist" autocomplete="off" placeholder="اكتب جزء من الاسم أو الكود" oninput="onProductCodeInput(${rCnt})" style="margin-bottom:6px;">
 <select id="pr-${rCnt}" class="pr-sel" onchange="onProductSelect(${rCnt})">${prOpts}</select>
 </div>
-<div><label>كرتونة</label><input type="number" id="c-${rCnt}" value="0" min="0" oninput="calcTotals()"></div>
-<div><label>قطعة</label><input type="number" id="p-${rCnt}" value="0" min="0" oninput="calcTotals()"></div>
-<div><label>السعر</label><input type="number" id="prc-${rCnt}" value="0" min="0" oninput="calcTotals()"></div>
-<div><label>الإجمالي</label><input type="number" id="tot-${rCnt}" readonly style="background:var(--bg)"></div>
+<div><label>الوحدة</label><select id="unit-${rCnt}" onchange="changeUnit(${rCnt})"><option value="p">قطعة</option><option value="c">كرتونة</option></select></div>
+<div><label>الكمية</label><input type="number" id="qty-${rCnt}" min="1" step="1" placeholder="0" oninput="calcTotals()"></div>
+<div><label id="priceLabel-${rCnt}">سعر القطعة</label><input type="number" id="prc-${rCnt}" min="0" step="any" placeholder="أدخل السعر" oninput="calcTotals()"></div>
+<div><label>الإجمالي</label><input id="tot-${rCnt}" readonly></div>
+<label class="pick"><input type="checkbox" class="draftCheck" onchange="draftCount()"> تحديد للحذف</label>
 `;
-document.getElementById('products-container').appendChild(d);
+elBy('products-container').appendChild(d);
 }
-function fillPriceForRow(id, productName) {
-const p = db.productMap[productName];
-if (p && p.price > 0) document.getElementById(`prc-${id}`).value = p.price;
+function draftCount(){elBy('removeLines').hidden=!document.querySelector('.draftCheck:checked')}
+function removeLinesNow(){document.querySelectorAll('.draftCheck:checked').forEach(b=>b.closest('.row-item').remove());if(!document.querySelector('.row-item'))addProductRow();draftCount();calcTotals()}
+function changeUnit(id){
+ const name=elBy('pr-'+id).value,unit=elBy('unit-'+id).value,opt=pref(name);
+ elBy('priceLabel-'+id).textContent=unit==='c'?'سعر الكرتونة':'سعر القطعة';
+ elBy('prc-'+id).value=unit==='c'&&opt.unit==='both'?(opt.cart||''):(db.productMap[name]?.price||'');
+ calcTotals()
+}
+function fillPriceForRow(id,name,wanted){
+ const u=elBy('unit-'+id),mode=pref(name).unit;
+ u.value=wanted||(mode==='both'?u.value:mode);
+ u.disabled=mode!=='both'&&u.value===mode;
+ changeUnit(id)
+}
+function saleLine(id){
+ const qty=+elBy('qty-'+id).value,c=elBy('unit-'+id).value==='c';
+ return {product:elBy('pr-'+id).value,carton:c?qty:0,piece:c?0:qty,price:+elBy('prc-'+id).value}
+}
+function insertSaleLine(product,unit,qty,price){
+ let sel=[...document.querySelectorAll('#products-container .pr-sel')].find(x=>!x.value&&!elBy('qty-'+x.id.slice(3)).value);
+ if(!sel){addProductRow();sel=elBy('pr-'+rCnt)}
+ const id=sel.id.slice(3);sel.innerHTML=buildProductOptions(db.products,true);sel.value=product;
+ elBy('code-'+id).value=db.productMap[product]?.code||'';
+ elBy('qty-'+id).value=qty||'';fillPriceForRow(id,product,unit);
+ if(price!=null)elBy('prc-'+id).value=price;
 }
 function onProductCodeInput(id) {
 const typed = str_(document.getElementById(`code-${id}`).value);
 const picked = filterProductSelect(`pr-${id}`, typed, { silent: true });
+if (!picked&&!elBy('pr-'+id).value){elBy('prc-'+id).value='';elBy('unit-'+id).disabled=false;calcTotals()}
 if (picked) {
 fillPriceForRow(id, picked);
 calcTotals();
@@ -1315,8 +1351,8 @@ function calcTotals() {
 let all = 0;
 document.querySelectorAll('.row-item').forEach(r => {
 const id = r.id.split('-')[1];
-const tot = (Number(document.getElementById(`c-${id}`).value) + Number(document.getElementById(`p-${id}`).value)) * Number(document.getElementById(`prc-${id}`).value);
-document.getElementById(`tot-${id}`).value = tot; all += tot;
+const line=saleLine(id),tot=(line.carton+line.piece)*line.price;
+elBy('tot-'+id).value=tot.toFixed(2); all+=tot;
 });
 const discount = num_(document.getElementById('s-discount') ? document.getElementById('s-discount').value : 0);
 const afterDiscount = Math.max(0, all - discount);
@@ -1347,14 +1383,15 @@ const paid = num_(document.getElementById('s-paid').value);
 const discount = num_(document.getElementById('s-discount').value);
 const invoiceDateRaw = document.getElementById('s-invoice-date').value;
 const items = [];
-document.querySelectorAll('.row-item').forEach(r => {
-const id = r.id.split('-')[1];
-const pr = document.getElementById(`pr-${id}`).value;
-const c = num_(document.getElementById(`c-${id}`).value);
-const p = num_(document.getElementById(`p-${id}`).value);
-const price = num_(document.getElementById(`prc-${id}`).value);
-if (pr && (c > 0 || p > 0)) items.push({ product: pr, carton: c, piece: p, price });
-});
+for(const r of document.querySelectorAll('.row-item')){
+ const id=r.id.slice(2),line=saleLine(id),q=line.carton+line.piece;
+ if(!line.product&&!q&&!elBy('code-'+id).value)continue;
+ if(!line.product||!Number.isSafeInteger(q)||q<=0)return toast('اختر المنتج وأدخل كمية صحيحة أكبر من صفر',true);
+ const mode=pref(line.product).unit;
+ if(mode!=='both'&&mode!==elBy('unit-'+id).value)return toast('راجع وحدة البيع المسموحة للمنتج '+line.product,true);
+ if(!elBy('prc-'+id).value||line.price<0)return toast('أدخل سعر الوحدة للمنتج '+line.product,true);
+ items.push(line)
+}
 if (!client || items.length === 0) return toast("أكمل بيانات العميل وأضف منتجاً بكمية", true);
 if (items.some(it => it.carton < 0 || it.piece < 0 || it.price < 0)) return toast("لا يمكن إدخال كمية أو سعر سالب", true);
 if (paid < 0) return toast("لا يمكن إدخال قيمة مدفوعة سالبة", true);
@@ -1378,8 +1415,9 @@ sb.from('inventory').select('product_name,carton,piece').eq('warehouse_name', wa
 if (stockErr) throw stockErr;
 const stockMap = {};
 (stockRows || []).forEach(r => { stockMap[r.product_name] = { carton: num_(r.carton), piece: num_(r.piece) }; });
-const shortages = [];
-items.forEach(it => {
+const shortages = [],requested=new Map();
+for(const it of items){const t=requested.get(it.product)||{product:it.product,carton:0,piece:0};t.carton+=it.carton;t.piece+=it.piece;requested.set(it.product,t)}
+requested.forEach(it => {
 const avail = stockMap[it.product] || { carton: 0, piece: 0 };
 if (it.carton > avail.carton || it.piece > avail.piece) shortages.push(`${it.product} (المتاح: ${avail.carton}ك / ${avail.piece}ق)`);
 });
@@ -1417,8 +1455,8 @@ timestamp: desiredISO || new Date().toISOString(), client, warehouse, gov, phone
 totalInvoice: invoiceTotalAfterDiscount, paid, invoiceDebt: Math.max(0, invoiceTotalAfterDiscount - paid), discount,
 items: items.map(it => ({ product: it.product, carton: it.carton, piece: it.piece, price: it.price }))
 };
-document.getElementById('products-container').innerHTML = '';
-rCnt = 0;
+document.getElementById('products-container').innerHTML = '';draftCount();
+rCnt = 0;addProductRow();
 document.getElementById('s-client').value = '';
 document.getElementById('s-paid').value = '0';
 document.getElementById('s-discount').value = '0';
@@ -1829,7 +1867,7 @@ document.getElementById('date-results').innerHTML = currentInvoiceGroups.length 
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
 <button class="btn-ghost" onclick="printInvoice(${idx})">️ طباعة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
-<button class="btn-danger" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
+<button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
 </td>
 </tr>`).join('') : `<tr><td colspan="8" style="text-align:center">لا يوجد مبيعات في هذا اليوم</td></tr>`;
@@ -1850,15 +1888,11 @@ document.getElementById('s-discount').value = num_(group.discount) || 0;
 const gd = new Date(group.timestamp);
 const pad = n => String(n).padStart(2, '0');
 document.getElementById('s-invoice-date').value = `${gd.getFullYear()}-${pad(gd.getMonth()+1)}-${pad(gd.getDate())}T${pad(gd.getHours())}:${pad(gd.getMinutes())}`;
-document.getElementById('products-container').innerHTML = '';
+document.getElementById('products-container').innerHTML = '';draftCount();
 rCnt = 0;
 group.items.forEach(item => {
-addProductRow();
-const currentId = rCnt;
-document.getElementById(`pr-${currentId}`).value = item.product;
-document.getElementById(`c-${currentId}`).value = item.carton;
-document.getElementById(`p-${currentId}`).value = item.piece;
-document.getElementById(`prc-${currentId}`).value = item.price;
+if(item.carton)insertSaleLine(item.product,'c',item.carton,item.price);
+if(item.piece)insertSaleLine(item.product,'p',item.piece,item.price);
 });
 calcTotals();
 toast("تم تحميل الفاتورة للتعديل");
@@ -1873,6 +1907,11 @@ return `فاتورة_${cleanClient}_${dateForFile}`;
 }
 function invoiceCss() {
 return `
+.invoice-container strong,.invoice-container .invoice-title{color:#075e86!important}
+.invoice-container .shop-sub strong,.invoice-container .date strong{color:#09695f!important}
+.invoice-container .debt strong{color:#aa2826!important}
+.invoice-container th{background:#dceef7;color:#103e64;border-color:#789ab3}
+.invoice-container{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .invoice-container { max-width: 800px; margin: 20px auto; padding: 20px; background: white; }
 .header { text-align: center; border-bottom: 3px double #000; padding-bottom: 15px; margin-bottom: 20px; }
 .header h1 { font-size: 28px; margin-bottom: 4px; color: #000; letter-spacing: 1px; }
@@ -1919,7 +1958,7 @@ return `
 <p class="shop-sub"><strong>العنوان:</strong> تلبنت قيصر بجوار مسجد سعد رسلان</p>
 </div>
 </div>
-<p class="date">التاريخ: ${esc(dateFormatted)}</p>
+<p class="date"><strong>التاريخ:</strong> ${esc(dateFormatted)}</p>
 </div>
 <div class="info-section">
 <div class="info-row">
@@ -1939,7 +1978,7 @@ return `
 <th>المنتج</th>
 <th style="width:10%;">كرتونة</th>
 <th style="width:10%;">قطعة</th>
-<th style="width:12%;">السعر</th>
+<th style="width:12%;">سعر الوحدة</th>
 <th style="width:15%;">الإجمالي</th>
 </tr>
 </thead>
@@ -2085,14 +2124,7 @@ const ok = await confirmModal(`حذف مخزن "${name}" وكل أرصدته؟`)
 if (!ok) return;
 showL();
 try {
-const { error: invErr } = await withoutRetry(() => sb.from('inventory').delete().eq('warehouse_name', name));
-if (invErr) throw invErr;
-try { await withoutRetry(() => sb.from('inventory_log').delete().eq('warehouse_name', name)); } catch (e) {}
-try { await withoutRetry(() => sb.from('returns_log').delete().eq('warehouse_name', name)); } catch (e) {}
-try { await withoutRetry(() => sb.from('returns_log').delete().eq('src_warehouse_name', name)); } catch (e) {}
-const { data: whData, error: whErr } = await withoutRetry(() => sb.from('warehouses').delete().eq('name', name).select());
-if (whErr) throw whErr;
-assertDeleted(whData, "المخزن");
+await erase_warehouse(name);
 toast("تم حذف المخزن بنجاح");
 closeModal('modal-delwh');
 await refreshDataOnly({ static: true, analytics: true });
@@ -2105,13 +2137,7 @@ const ok = await confirmModal(`حذف منتج "${name}" نهائياً من ك�
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withoutRetry(() => sb.rpc('rpc_delete_product', { p_product: name }));
-if (error) {
-if (/PGRST202|could not find the function/i.test((error.code || '') + (error.message || ''))) throw new Error('دالة الحذف مش موجودة في Supabase. شغّل ملف delete_product_function.sql في SQL Editor الأول.');
-throw error;
-}
-const total = data ? Object.values(data).reduce((x, y) => x + num_(y), 0) : 0;
-if (!total) throw new Error('المنتج مش موجود في أي جدول.');
+await erase_product(name);
 toast("تم حذف المنتج نهائياً من كل مكان");
 closeModal('modal-delprod');
 await refreshDataOnly({ static: true, stock: true, analytics: true });
@@ -2318,7 +2344,7 @@ document.getElementById('c-invoices-tbody').innerHTML = currentInvoiceGroups.len
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
 <button class="btn-ghost" onclick="printInvoice(${idx})">️ طباعة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
-<button class="btn-danger" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
+<button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
 </td>
 </tr>`).join('') : `<tr><td colspan="7" style="text-align:center">لا يوجد فواتير</td></tr>`;
@@ -2345,7 +2371,7 @@ function buildClientsTable() {
 document.getElementById('clients-tbody').innerHTML = db.clients.length ? db.clients.map(c => {
 const firstDateStr = c.firstDate ? new Date(c.firstDate).toLocaleDateString('ar-EG') : '-';
 const debt = Math.max(0, c.debt);
-return `<tr><td>${esc(c.name)}</td><td>${firstDateStr}</td><td>${c.totalPurchases.toFixed(2)}</td><td style="color:${debt>0?'var(--danger)':'var(--success)'}">${debt.toFixed(2)}</td><td><button class="btn-danger" style="width:auto; margin:0; padding:6px 12px; font-size:12px;" onclick="deleteClient('${escAttr(c.name)}', ${debt})">🗑️ حذف</button></td></tr>`;
+return `<tr><td>${esc(c.name)}</td><td>${firstDateStr}</td><td>${c.totalPurchases.toFixed(2)}</td><td style="color:${debt>0?'var(--danger)':'var(--success)'}">${debt.toFixed(2)}</td><td><button class="btn-danger" style="width:auto; margin:0; padding:6px 12px; font-size:12px;" data-kind="client" data-target="${esc(c.name)}" onclick="deleteClient('${escAttr(c.name)}', ${debt})">🗑️ حذف</button></td></tr>`;
 }).join('') : `<tr><td colspan="5" style="text-align:center">لا يوجد عملاء</td></tr>`;
 }
 async function registerClientPayment() {
@@ -2391,25 +2417,7 @@ const ok = await confirmModal(msg);
 if (!ok) return;
 showL();
 try {
-const { data: clientSales, error: csErr } = await withRetry(() => sb.from('sales').select('id,created_at,client_name,invoice_group_id').eq('client_name', name));
-if (csErr) throw csErr;
-if (clientSales && clientSales.length) {
-const groups = {};
-clientSales.forEach(s => {
-const key = s.invoice_group_id ? ('g_' + s.invoice_group_id) : ('t_' + Math.floor(new Date(s.created_at).getTime() / 3000) + '_' + s.client_name);
-(groups[key] = groups[key] || []).push(s.id);
-});
-for (const ids of Object.values(groups)) {
-const { error: delErr } = await withoutRetry(() => sb.rpc('rpc_delete_invoice', { p_sale_ids: ids }));
-if (delErr) throw new Error("فشل حذف فاتورة: " + (delErr.message || delErr));
-}
-}
-try { await withoutRetry(() => sb.from('payments_log').delete().eq('client_name', name)); } catch (pErr) {}
-try { await withoutRetry(() => sb.from('customer_returns').delete().eq('client_name', name)); } catch (crErr) {}
-try { await withoutRetry(() => sb.from('returns_log').delete().eq('client_name', name).eq('source', 'customer_return')); } catch (rlErr) {}
-const { data, error } = await withoutRetry(() => sb.from('clients').delete().eq('name', name).select());
-if (error) throw error;
-assertDeleted(data, "العميل");
+await erase_client(name);
 toast("تم حذف العميل بنجاح");
 document.getElementById('c-profile').style.display = 'none';
 currentClientSearched = "";
@@ -2876,6 +2884,7 @@ const margin = num_(document.getElementById('new-pr-margin').value);
 document.getElementById('new-pr-price').value = (cost + margin).toFixed(2);
 }
 async function saveProd() {
+if(elBy('new-pr-unit').value==='both' && +elBy('new-pr-cartprice').value<0)return toast('سعر الكرتونة غير صالح',true);
 const name = str_(document.getElementById('new-pr').value);
 const code = str_(document.getElementById('new-pr-code').value);
 const carton = num_(document.getElementById('new-pr-c').value);
@@ -2902,12 +2911,15 @@ min_alert: 10, updated_at: timestamp
 const { error } = await withoutRetry(() => sb.from('inventory').insert(rows));
 if (error) throw error;
 try {
-await withoutRetry(() => sb.from('products').upsert({
+const writeProduct=await withoutRetry(() => sb.from('products').upsert({
 name, code: code || null, price, cost, margin_percent: margin, updated_at: timestamp
 }, { onConflict: 'name' }));
+if(writeProduct.error)throw writeProduct.error;
 } catch (prErr) {
-toast("تم الإضافة لكن تعذر حفظ الكود/السعر", true);
+alert("تم إنشاء الرصيد لكن تعذر حفظ الكود والسعر. راجع تسعير المنتج. "+prErr.message);
 }
+storeUnits(name,'new-pr');
+elBy('new-pr-unit').value='both';elBy('new-pr-cartprice').value='';toggleAlt('new-pr');
 closeModal('modal-prod');
 document.getElementById('new-pr').value = '';
 document.getElementById('new-pr-code').value = '';
@@ -3009,7 +3021,7 @@ const periodLabel = type === 'day' ? 'هذا اليوم' : (type === 'month' ? `
 document.getElementById('exp-day-total').textContent = `إجمالي ${periodLabel}: ${total.toFixed(2)} ج.م (${rows.length} بند)`;
 document.getElementById('exp-day-results').innerHTML = rows.length ? rows.map(r => `
 <tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td>${esc(r.description)}</td><td>${num_(r.amount).toFixed(2)}</td>
-<td><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="deleteExpense(${r.id})">🗑️</button></td></tr>
+<td><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" data-kind="expense" data-target="${r.id}" onclick="deleteExpense(${r.id})">🗑️</button></td></tr>
 `).join('') : `<tr><td colspan="4" style="text-align:center">لا يوجد مصروفات</td></tr>`;
 hideL();
 } catch (e) { errH(e); }
@@ -3019,10 +3031,7 @@ const ok = await confirmModal("حذف هذا المصروف؟");
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withoutRetry(() => sb.from('expenses').delete().eq('id', id).select());
-markAnalyticsDirty();
-if (error) throw error;
-assertDeleted(data, "المصروف");
+await erase_expense(id);
 toast("تم الحذف");
 await searchExpensesByDate();
 } catch (e) { errH(e); }
@@ -3126,7 +3135,7 @@ box.innerHTML = rows.length ? `
 <td>${esc(r.client_name)}</td>
 <td>${esc(r.address) || '-'}</td>
 <td>${r.phone ? `<a href="https://wa.me/${normalizeEgyptPhone(r.phone)}" target="_blank" style="color:#25D366; font-weight:bold; text-decoration:none;">📲 ${esc(r.phone)}</a>` : '-'}</td>
-<td><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="deleteRouteClient(${r.id})">🗑️</button></td>
+<td><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" data-kind="routeItem" data-target="${r.id}" onclick="deleteRouteClient(${r.id})">🗑️</button></td>
 </tr>`).join('')}</tbody></table>
 ` : `<p style="color:var(--muted); text-align:center;">لا يوجد عملاء</p>`;
 hideL();
@@ -3137,9 +3146,7 @@ const ok = await confirmModal("حذف هذا العميل من خط السير؟
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withoutRetry(() => sb.from('route_clients').delete().eq('id', id).select());
-if (error) throw error;
-assertDeleted(data, "العميل");
+await erase_routeItem(id);
 toast("تم الحذف");
 await loadRouteClients();
 } catch (e) { errH(e); }
@@ -3152,11 +3159,7 @@ const ok = await confirmModal(`حذف خط السير "${routeName}" بالكا�
 if (!ok) return;
 showL();
 try {
-const { error: cErr } = await withoutRetry(() => sb.from('route_clients').delete().eq('route_id', Number(routeId)));
-if (cErr) throw cErr;
-const { data: rData, error: rErr } = await withoutRetry(() => sb.from('routes').delete().eq('id', Number(routeId)).select());
-if (rErr) throw rErr;
-assertDeleted(rData, "خط السير");
+await erase_route(routeId);
 toast("تم الحذف");
 document.getElementById('rb-results').innerHTML = '';
 await loadExpensesTabData();
@@ -3248,7 +3251,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <div><p class="shop-sub"><strong>الإدارة:</strong> علاء اسامة</p><p class="shop-sub"><strong>الهاتف:</strong> 01009253287 - 01114660510</p></div>
 <div><p class="shop-sub"><strong>العنوان:</strong> تلبنت قيصر بجوار مسجد سعد رسلان</p></div>
 </div>
-<p class="date">التاريخ: ${esc(dateStr)} — المخزن: ${esc(meta.wh)} — فترة المبيعات: ${esc(meta.period)}</p>
+<p class="date"><strong>التاريخ:</strong> ${esc(dateStr)} — المخزن: ${esc(meta.wh)} — فترة المبيعات: ${esc(meta.period)}</p>
 </div>
 <table><thead><tr><th rowspan="2">م</th><th rowspan="2">الكود</th><th rowspan="2">المنتج</th><th colspan="2">الرصيد المتاح</th><th colspan="2">العدد المباع</th><th rowspan="2" class="noprint">لون</th></tr><tr><th>كرتونة</th><th>قطعة</th><th>كرتونة</th><th>قطعة</th></tr></thead>
 <tbody>${body}</tbody>
@@ -3361,7 +3364,7 @@ box.innerHTML = rows.length ? `
 <td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td>${esc(r.product_name)}</td>
 <td><input type="number" step="any" min="0" id="plp-${r.id}" value="${num_(r.price)}" style="width:90px; margin:0; padding:5px;"></td>
 <td>${num_(r.qty)}</td><td>${num_(r.profit).toFixed(2)}</td>
-<td><div class="btn-group" style="margin:0; flex-wrap:nowrap;"><button style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="updateListItemPrice(${r.id})">💾 سعر</button><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="deleteProductListItem(${r.id})">🗑️</button></div></td>
+<td><div class="btn-group" style="margin:0; flex-wrap:nowrap;"><button style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="updateListItemPrice(${r.id})">💾 سعر</button><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" data-kind="listItem" data-target="${r.id}" onclick="deleteProductListItem(${r.id})">🗑️</button></div></td>
 </tr>`).join('')}</tbody></table></div>
 ` : `<p style="color:var(--muted); text-align:center;">لا يوجد منتجات</p>`;
 hideL();
@@ -3425,7 +3428,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <div><p class="shop-sub"><strong>الإدارة:</strong> علاء اسامة</p><p class="shop-sub"><strong>الهاتف:</strong> 01009253287 - 01114660510</p></div>
 <div><p class="shop-sub"><strong>العنوان:</strong> تلبنت قيصر بجوار مسجد سعد رسلان</p></div>
 </div>
-<p class="date">التاريخ: ${esc(dateStr)}</p>
+<p class="date"><strong>التاريخ:</strong> ${esc(dateStr)}</p>
 </div>
 <table><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>السعر</th>${hasQty ? '<th>العدد</th>' : ''}<th class="noprint">لون</th></tr></thead><tbody>${body}</tbody></table>
 </div>
@@ -3484,9 +3487,7 @@ const ok = await confirmModal("حذف هذا المنتج؟");
 if (!ok) return;
 showL();
 try {
-const { data, error } = await withoutRetry(() => sb.from('product_list_items').delete().eq('id', id).select());
-if (error) throw error;
-assertDeleted(data, "المنتج");
+await erase_listItem(id);
 toast("تم الحذف");
 await loadProductListItems();
 } catch (e) { errH(e); }
@@ -3499,11 +3500,7 @@ const ok = await confirmModal(`حذف الليستة "${listName}" بالكام�
 if (!ok) return;
 showL();
 try {
-const { error: iErr } = await withoutRetry(() => sb.from('product_list_items').delete().eq('list_id', Number(listId)));
-if (iErr) throw iErr;
-const { data: lData, error: lErr } = await withoutRetry(() => sb.from('product_lists').delete().eq('id', Number(listId)).select());
-if (lErr) throw lErr;
-assertDeleted(lData, "الليستة");
+await erase_list(listId);
 toast("تم الحذف");
 document.getElementById('plb-results').innerHTML = '';
 await loadExpensesTabData();
@@ -3539,7 +3536,7 @@ const actions = isMe
 ? '<span style="color:var(--muted); font-size:12px;">(حسابك — استخدم زر "كلمة مروري")</span>'
 : `<button class="btn-ghost" ${btn} onclick="accOpenPassword(${i})">🔑 كلمة المرور</button>
 <button class="btn-ghost" ${btn} onclick="accToggle(${i})">${a.disabled ? '✅ تفعيل' : '⛔ تعطيل'}</button>
-<button class="btn-danger" ${btn} onclick="accDelete(${i})">🗑️ حذف</button>`;
+<button class="btn-danger" ${btn} data-kind="account" data-target="${esc(a.id)}" onclick="accDelete(${i})">🗑️ حذف</button>`;
 return `<tr><td>${esc(a.full_name || '-')}</td><td style="direction:ltr; text-align:left;">${esc(a.email || '-')}</td><td>${a.role === 'admin' ? 'مدير' : (a.role === 'agent' ? 'مندوب' : esc(a.role || '-'))}</td><td>${status}</td><td>${actions}</td></tr>`;
 }).join('');
 box.innerHTML = `<table><thead><tr><th>الاسم</th><th>البريد</th><th>الصلاحية</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -3627,30 +3624,60 @@ hideL();
 toast('تم تغيير كلمة مرورك ✓');
 } catch (e) { errH(e); }
 }
-async function createNewAccount() {
-const name = str_(document.getElementById('na-name').value);
-const email = str_(document.getElementById('na-email').value);
-const password = document.getElementById('na-password').value;
-const role = document.getElementById('na-role').value;
-if (!name) return toast("اكتب الاسم", true);
-if (!email || !password) return toast("أدخل البريد وكلمة المرور", true);
-if (password.length < 6) return toast("كلمة المرور 6 أحرف على الأقل", true);
-showL();
-try {
-const { data, error } = await sbSignup.auth.signUp({ email, password });
-if (error) throw new Error(error.message || "تعذر إنشاء الحساب");
-const newUserId = data && data.user && data.user.id;
-if (!newUserId) throw new Error("تم الإنشاء لكن يحتاج تأكيد بالبريد");
-const { error: pErr } = await withoutRetry(() => sb.from('profiles').insert({ id: newUserId, role, full_name: name }));
-if (pErr) throw new Error("فشل حفظ الصلاحيات: " + pErr.message);
-try { await sbSignup.auth.signOut(); } catch (e) {}
-toast("تم إنشاء الحساب ✓");
-document.getElementById('na-name').value = '';
-document.getElementById('na-email').value = '';
-document.getElementById('na-password').value = '';
-closeModal('modal-newaccount');
-hideL();
-} catch (e) { errH(e); }
+let pendingProfile=null;
+let signupTimer,signupBusy=false;
+const signupWaits=new Map();
+function showSignupWait(){
+ clearTimeout(signupTimer);
+ const email=elBy('na-email').value.trim().toLowerCase(),btn=elBy('na-submit'),msg=elBy('na-status');
+ const left=Math.ceil(((signupWaits.get(email)||0)-Date.now())/1000);
+ if(!pendingProfile&&left>0){
+  btn.disabled=true;btn.textContent='انتظر '+left+' ثانية';
+  msg.dataset.wait='1';msg.textContent='طلب التسجيل مؤجل مؤقتًا. راجع بريد التأكيد وإدارة الحسابات قبل إعادة المحاولة.';
+  signupTimer=setTimeout(showSignupWait,500);
+  return true
+ }
+ signupWaits.delete(email);
+ if(msg.dataset.wait){delete msg.dataset.wait;msg.textContent='';btn.textContent='إنشاء الحساب'}
+ btn.disabled=signupBusy;
+ return false
+}
+elBy('na-email').addEventListener('input',showSignupWait);
+
+async function createNewAccount(){
+ const get=k=>elBy('na-'+k),status=get('status'),btn=get('submit');
+ if(CURRENT_ROLE!=='admin'||signupBusy||showSignupWait())return;
+ const name=get('name').value.trim(),email=get('email').value.trim().toLowerCase(),password=get('password').value,role=get('role').value;
+ if(!name||!email||!get('email').checkValidity())return status.textContent='أدخل الاسم وبريدًا صحيحًا';
+ if(!pendingProfile&&password.length<6)return status.textContent='كلمة المرور ٦ أحرف على الأقل';
+ signupBusy=true;btn.disabled=true;showL();status.textContent='';
+ try{
+ if(!pendingProfile){
+ const {data,error}=await sbSignup.auth.signUp({email,password,options:{data:{full_name:name}}});
+ if(error)throw error;
+ if(!data?.user?.id||data.user.identities?.length===0)throw Error('البريد مستخدم بالفعل أو لم يتم إنشاء حساب جديد. راجع إدارة الحسابات.');
+ pendingProfile={id:data.user.id,confirm:!data.session,owner:CURRENT_USER.id};
+ get('password').value='';get('email').disabled=get('password').disabled=true;
+ }
+ if(pendingProfile.owner!==CURRENT_USER.id)throw Error('أعد فتح الصفحة بعد تغيير المدير');
+ const row={id:pendingProfile.id,role,full_name:name};
+ let result=await sb.from('profiles').insert(row);
+ if(result.error?.code==='23505'){
+ result=await sb.from('profiles').update({role,full_name:name}).eq('id',row.id).select('id').single();
+ }
+ if(result.error)throw result.error;
+ const msg=pendingProfile.confirm?'تم إنشاء الحساب. يلزم تأكيد البريد قبل الدخول.':'تم إنشاء الحساب وحفظ الصلاحيات';
+ pendingProfile=null;get('email').disabled=get('password').disabled=false;
+ get('email').value=get('name').value='';get('role').value='agent';btn.textContent='إنشاء الحساب';
+ closeModal('modal-newaccount');toast(msg);
+ if(elBy('modal-accounts').classList.contains('open'))await loadAccounts();
+ }catch(e){
+ const why=e.message||String(e);
+ const wait=why.match(/(?:after|in)\s+(\d+)\s*seconds?/i);
+ if(!pendingProfile&&wait&&+wait[1]>0){signupWaits.set(email,Date.now()+Number(wait[1])*1000);return}
+ status.textContent=(pendingProfile?'تم تسجيل البريد وتعذّر حفظ الصلاحيات. راجع صلاحيات profiles في Supabase ثم أعد المحاولة هنا. ':/already registered/i.test(why)?'البريد مسجل بالفعل. راجع إدارة الحسابات. ':/rate.limit/i.test(why)?'تم تجاوز حد رسائل التسجيل. حاول لاحقًا. ':'تعذر التسجيل. ')+why;
+ if(pendingProfile)btn.textContent='إعادة حفظ الصلاحيات';
+ }finally{try{await sbSignup.auth.signOut({scope:'local'})}catch{}signupBusy=false;showSignupWait();hideL()}
 }
 function onCretTypeChange() {
 const t = document.getElementById('cret-s-type').value;
@@ -3764,7 +3791,7 @@ return `
 <td style="font-size:12px;">${esc(r.warehouse_name)}</td>
 <td style="text-align:center;">
 <button class="btn-danger" style="width:auto; margin:0; padding:6px 8px; font-size:11px; white-space:nowrap;"
-onclick="deleteSupplyRecord(${r.id}, '${escAttr(r.product_name)}', '${escAttr(r.warehouse_name)}')">🗑️ حذف</button>
+data-kind="supply" data-target="${r.id}" onclick="deleteSupplyRecord(${r.id}, '${escAttr(r.product_name)}', '${escAttr(r.warehouse_name)}')">🗑️ حذف</button>
 </td>
 </tr>
 `;
@@ -4010,16 +4037,20 @@ function picker(title,done){
  o.innerHTML=`<div class="x-box"><h4 style="margin:0">${title}</h4><input class="x-q" placeholder="بحث بالاسم أو الكود"><label class="x-all"><input type="checkbox"> تحديد الكل (الظاهر)</label><div class="x-list">${db.products.map((p,i)=>`<div class="x-it" data-i="${i}"><input type="checkbox"><span>${esc(productOptionLabel(p))}</span><input type="number" min="0" placeholder="كرتونة"><input type="number" min="0" placeholder="قطعة"></div>`).join('')}</div><button class="x-ok">إضافة المحدد</button><button class="x-no btn-danger">إلغاء</button></div>`;
  document.body.appendChild(o);
  const rows=[...o.querySelectorAll('.x-it')],q=s=>o.querySelector(s);
+if(title==='أصناف الفاتورة')rows.forEach(r=>{const mode=pref(db.products[r.dataset.i]).unit,n=r.querySelectorAll('[type=number]');n[0].disabled=mode==='p';n[1].disabled=mode==='c'});
  q('.x-q').oninput=e=>rows.forEach(r=>r.style.display=r.textContent.includes(e.target.value.trim())?'':'none');
  q('.x-all input').onchange=e=>rows.forEach(r=>{if(r.style.display!=='none')r.firstElementChild.checked=e.target.checked});
  rows.forEach(r=>r.querySelectorAll('[type=number]').forEach(n=>n.oninput=()=>{if(+n.value>0)r.firstElementChild.checked=true}));
  q('.x-no').onclick=()=>o.remove();
- q('.x-ok').onclick=()=>{const s=rows.filter(r=>r.firstElementChild.checked).map(r=>{const n=r.querySelectorAll('[type=number]');return{p:db.products[r.dataset.i],c:n[0].value||0,u:n[1].value||0}});if(!s.length)return toast('حدد صنف واحد على الأقل',true);o.remove();done(s)};
+ q('.x-ok').onclick=()=>{const s=rows.filter(r=>r.firstElementChild.checked).map(r=>{const n=r.querySelectorAll('[type=number]');return{p:db.products[r.dataset.i],c:n[0].value||0,u:n[1].value||0}});if(!s.length)return toast('حدد صنف واحد على الأقل',true);if(s.some(i=>[+i.c,+i.u].some(n=>n<0||!Number.isSafeInteger(n))))return toast('راجع الكميات',true);o.remove();done(s)};
 }
 function btn(text,before,fn){if(!before)return;const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;before.parentNode.insertBefore(b,before)}
 btn('☑️ اختيار عدة أصناف مرة واحدة',$('products-container'),()=>picker('أصناف الفاتورة',s=>{
- s.forEach(it=>{let sel=[...document.querySelectorAll('#products-container .pr-sel')].find(x=>!x.value);if(!sel){addProductRow();sel=$('pr-'+rCnt)}
-  const n=sel.id.split('-')[1];sel.value=it.p;onProductSelect(+n);$('c-'+n).value=it.c;$('p-'+n).value=it.u});
+ s.forEach(it=>{
+ if(+it.c)insertSaleLine(it.p,'c',it.c);
+ if(+it.u)insertSaleLine(it.p,'p',it.u);
+ if(!+it.u&&!+it.c)insertSaleLine(it.p,pref(it.p).unit==='c'?'c':'p',0);
+ });
  calcTotals();
 }));
 btn('☑️ توريد عدة أصناف مرة واحدة',document.querySelector('[onclick="submitInv()"]'),()=>picker('توريد للمخزن المختار',async s=>{
@@ -4057,9 +4088,9 @@ window.printLastInvoice=window.exportLastInvoicePDF=()=>preview(lastSubmittedInv
 $('x-print').onclick=()=>{
  const src=document.querySelector('.panel.active'),c=src.cloneNode(true),from=src.querySelectorAll('input,select,textarea'),to=c.querySelectorAll('input,select,textarea');
  to.forEach((el,i)=>{const f=from[i];el.replaceWith(f.type==='checkbox'?(f.checked?'✓':''):f.tagName==='SELECT'?(f.value?f.options[f.selectedIndex].text:''):f.value)});
- c.querySelectorAll('button,script,datalist,.return-sub-panel:not(.active)').forEach(e=>e.remove());
+ c.querySelectorAll('.batchTools,.pick').forEach(e=>e.remove());c.querySelectorAll('button,script,datalist,.return-sub-panel:not(.active)').forEach(e=>e.remove());
  const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
- w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();
+ w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}label,strong,h3,h4,th{color:#075e86}th{background:#e2f2fc}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();
  w.document.getElementById('pdf').onclick=()=>html2pdf().set({margin:8,filename:'تقرير.pdf',html2canvas:{scale:2}}).from(w.document.getElementById('c').outerHTML).save();
 };
 setInterval(()=>{$('x-print').style.display=$('app').offsetParent?'block':'none'},800);
@@ -4150,5 +4181,207 @@ const b=document.createElement('button');b.type='button';b.id='btn-loadsheet';b.
 $('tab-sales').prepend(b);
 })();
 </script>
-</body>
-</html>
+<script>
+async function erase_product(name){
+const { data, error } = await withoutRetry(() => sb.rpc('rpc_delete_product', { p_product: name }));
+if (error) {
+if (/PGRST202|could not find the function/i.test((error.code || '') + (error.message || ''))) throw new Error('دالة الحذف مش موجودة في Supabase. شغّل ملف delete_product_function.sql في SQL Editor الأول.');
+throw error;
+}
+const total = data ? Object.values(data).reduce((x, y) => x + num_(y), 0) : 0;
+if (!total) throw new Error('المنتج مش موجود في أي جدول.');
+try{localStorage.removeItem(unitKey(name))}catch{}
+}
+async function erase_warehouse(name){
+if(name===MAIN_WH)throw Error('المخزن الرئيسي محمي');
+const { error: invErr } = await withoutRetry(() => sb.from('inventory').delete().eq('warehouse_name', name));
+if (invErr) throw invErr;
+{const res=await withoutRetry(() => sb.from('inventory_log').delete().eq('warehouse_name', name));if(res.error)throw res.error}
+{const res=await withoutRetry(() => sb.from('returns_log').delete().eq('warehouse_name', name));if(res.error)throw res.error}
+{const res=await withoutRetry(() => sb.from('returns_log').delete().eq('src_warehouse_name', name));if(res.error)throw res.error}
+const { data: whData, error: whErr } = await withoutRetry(() => sb.from('warehouses').delete().eq('name', name).select());
+if (whErr) throw whErr;
+assertDeleted(whData, "المخزن");
+}
+async function erase_client(name){
+const { data: clientSales, error: csErr } = await withRetry(() => sb.from('sales').select('id,created_at,client_name,invoice_group_id').eq('client_name', name));
+if (csErr) throw csErr;
+if (clientSales && clientSales.length) {
+const groups = {};
+clientSales.forEach(s => {
+const key = s.invoice_group_id ? ('g_' + s.invoice_group_id) : ('t_' + Math.floor(new Date(s.created_at).getTime() / 3000) + '_' + s.client_name);
+(groups[key] = groups[key] || []).push(s.id);
+});
+for (const ids of Object.values(groups)) {
+const { error: delErr } = await withoutRetry(() => sb.rpc('rpc_delete_invoice', { p_sale_ids: ids }));
+if (delErr) throw new Error("فشل حذف فاتورة: " + (delErr.message || delErr));
+}
+}
+{const res=await withoutRetry(() => sb.from('payments_log').delete().eq('client_name', name));if(res.error)throw res.error}
+{const res=await withoutRetry(() => sb.from('customer_returns').delete().eq('client_name', name));if(res.error)throw res.error}
+{const res=await withoutRetry(() => sb.from('returns_log').delete().eq('client_name', name).eq('source', 'customer_return'));if(res.error)throw res.error}
+const { data, error } = await withoutRetry(() => sb.from('clients').delete().eq('name', name).select());
+if (error) throw error;
+assertDeleted(data, "العميل");
+}
+async function erase_route(routeId){
+const { error: cErr } = await withoutRetry(() => sb.from('route_clients').delete().eq('route_id', Number(routeId)));
+if (cErr) throw cErr;
+const { data: rData, error: rErr } = await withoutRetry(() => sb.from('routes').delete().eq('id', Number(routeId)).select());
+if (rErr) throw rErr;
+assertDeleted(rData, "خط السير");
+}
+async function erase_list(listId){
+const { error: iErr } = await withoutRetry(() => sb.from('product_list_items').delete().eq('list_id', Number(listId)));
+if (iErr) throw iErr;
+const { data: lData, error: lErr } = await withoutRetry(() => sb.from('product_lists').delete().eq('id', Number(listId)).select());
+if (lErr) throw lErr;
+assertDeleted(lData, "الليستة");
+}
+async function erase_expense(id){
+const { data, error } = await withoutRetry(() => sb.from('expenses').delete().eq('id', id).select());
+markAnalyticsDirty();
+if (error) throw error;
+assertDeleted(data, "المصروف");
+}
+async function erase_routeItem(id){
+const { data, error } = await withoutRetry(() => sb.from('route_clients').delete().eq('id', id).select());
+if (error) throw error;
+assertDeleted(data, "العميل");
+}
+async function erase_listItem(id){
+const { data, error } = await withoutRetry(() => sb.from('product_list_items').delete().eq('id', id).select());
+if (error) throw error;
+assertDeleted(data, "المنتج");
+}
+</script>
+<style>
+body label,body .card label{color:#145582!important;font-weight:700}
+body th{background:#deedf9!important;color:#133e62!important;font-weight:800}
+body .card h3,body h4{color:#046961!important}
+.row-item>*{min-width:0}.row-item .pick{grid-column:1/-1}
+.pick,.batchTools{display:flex;align-items:center;gap:9px;margin:6px 0;flex-wrap:wrap}
+.pick input,.batchTools input{width:19px;height:19px;margin:0;accent-color:#086b76;flex-shrink:0}
+.batchTools button{width:auto;padding:7px 13px;margin:0}.batchTools{padding:8px;background:#eef6fc;border-radius:8px}
+tr:has(.batchCheck:checked){background:#fff3db}
+.unitprefs{background:#eff6fb;padding:10px;border-radius:9px;margin:10px 0}.unitprefs small{display:block;margin-top:6px;color:#384d63}
+.modal>.card{max-height:91vh;overflow:auto}
+#na-status{color:#a02e2a;overflow-wrap:anywhere}#modal-confirm{z-index:1500}#confirm-message{white-space:pre-line;overflow-wrap:anywhere}
+#chooseDelete{z-index:1200}#chooseDelete .card{max-width:540px}#choices{max-height:44vh;overflow:auto;text-align:right}
+#choices label{padding:8px;border-bottom:1px solid #dde3ea;flex-wrap:nowrap;cursor:pointer}
+input:disabled,select:disabled{background:#e6edf3;color:#435264;opacity:1}
+#toast{z-index:2500;max-width:94vw}
+@media print{.pick,.batchTools{display:none}}
+</style>
+<div class="modal" id="chooseDelete"><div class="card"><h3 id="chooseTitle"></h3><input id="choiceQuery" placeholder="بحث بالاسم أو الكود"><label class="pick"><input id="allChoices" type="checkbox"> تحديد الكل في نتائج البحث</label><div id="choices"></div><div class="grid-2"><button class="btn-danger" id="doErase"></button><button onclick="closeModal('chooseDelete')">إلغاء</button></div></div></div>
+<script>
+const eraseInfo={
+ product:'المنتجات من كل المخازن والسجلات والقوائم',warehouse:'المخازن مع أرصدتها وسجلاتها',stock:'أرصدة الأصناف من المخزن المحدد فقط',
+ route:'خطوط السير مع عملائها',list:'قوائم المنتجات بكل محتوياتها',client:'العملاء وكل فواتيرهم ومدفوعاتهم حتى لو عليهم مديونية',
+ invoice:'الفواتير مع إرجاع الكميات وإعادة حساب المديونية',supply:'التوريدات مع عكس حركة المخزون',account:'الحسابات نهائيًا',
+ expense:'المصروفات',routeItem:'العملاء من خط السير فقط',listItem:'المنتجات من القائمة فقط'
+};
+async function eraseOne(k,id){
+ if(CURRENT_ROLE!=='admin'||!id)throw Error('عملية غير مسموحة');
+ if(k==='account'&&id===CURRENT_USER.id)throw Error('لا يمكنك حذف حسابك');
+ let result;
+ if(k==='account')result=await sb.rpc('admin_delete_account',{p_user_id:id});
+ else if(k==='invoice')result=await sb.rpc('rpc_delete_invoice',{p_sale_ids:JSON.parse(id)});
+ else if(k==='supply')result=await sb.rpc('rpc_undo_inventory_addition',{p_log_id:id});
+ else if(k==='stock'){
+ const [wh,n]=JSON.parse(id);
+ result=await sb.from('inventory').delete().eq('warehouse_name',wh).eq('product_name',n).select('id');
+ if(!result.error)assertDeleted(result.data,'الرصيد')
+ }else return window['erase_'+k](id);
+ if(result.error)throw result.error
+}
+let deletingMany=false;
+async function runErase(k,rows){
+ if(deletingMany||CURRENT_ROLE!=='admin')return;
+ if(!rows.length)return toast('حدد عنصرًا على الأقل',true);
+ deletingMany=true;
+ try{
+ if(!await confirmModal('تأكيد حذف '+eraseInfo[k]+'؟\nالعدد: '+rows.length+'\n'+rows.map(r=>'• '+r.label).join('\n')+'\nالحذف نهائي.'))return;
+ closeModal('chooseDelete');closeModal('modal-delwh');closeModal('modal-delprod');showL();
+ let count=0,failed='';
+ for(const r of rows){
+ try{await eraseOne(k,r.id);count++;r.tr?.remove()}
+ catch(e){failed='توقف عند '+r.label+' — '+(e.message||e)+'\nراجع هذا العنصر فقد تكون بعض خطواته تمت. لم تُنفذ العناصر التالية.';break}
+ }
+ try{
+ if(k==='account')await loadAccounts();
+ else if(k==='expense')await searchExpensesByDate();
+ else if(k==='routeItem')await loadRouteClients();
+ else if(k==='listItem')await loadProductListItems();
+ else if(k==='list'||k==='route'){elBy('rb-results').innerHTML=elBy('plb-results').innerHTML='';await loadExpensesTabData()}
+ else{
+ if(k==='stock'){currentStkRowId=null;elBy('stk-result').style.display='none'}
+ if(k==='client'){elBy('c-profile').style.display='none';currentClientSearched='';currentClientDebt=0}
+ if(k==='supply')await searchSupplies();
+ if(['invoice','client','product','warehouse'].includes(k)){
+ for(const id of ['date-results','c-invoices-tbody'])elBy(id).replaceChildren();
+ currentInvoiceGroups=[];notifyClientsBalanceDirty();
+ }
+ await refreshDataOnly({static:['stock','product','warehouse'].includes(k),clients:k!=='stock'&&k!=='supply',stock:true,analytics:true});
+ if(k==='invoice'&&currentInvoiceRefreshFn)await currentInvoiceRefreshFn()
+ }
+ }catch(e){failed+='\nتعذر تحديث العرض. أعد تحميل الصفحة.'}
+ const msg='تم حذف '+count+' من '+rows.length;
+ hideL();if(failed)alert(msg+'\n'+failed);else toast(msg);
+ }finally{hideL();deletingMany=false}
+}
+async function chooseErase(key,k){
+ if(CURRENT_ROLE!=='admin')return;
+ const sel=elBy(key),wh=sel.value,box=elBy('choices'),q=elBy('choiceQuery'),all=elBy('allChoices'),go=elBy('doErase');
+ let available=[];
+ if(k==='stock'){
+ if(!wh)return toast('اختر مخزنًا أولاً',true);
+ showL();
+ try{const res=await sb.from('inventory').select('product_name').eq('warehouse_name',wh).order('product_name');if(res.error)throw res.error;available=res.data.map(r=>r.product_name)}catch(e){return errH(e)}finally{hideL()}
+ }
+ const opts=k==='stock'?available.map(n=>({id:JSON.stringify([wh,n]),label:wh+' — '+productOptionLabel(n)})):
+ [...sel.options].filter(o=>o.value).map(o=>({id:o.value,label:o.text}));
+ elBy('chooseTitle').textContent='حذف '+eraseInfo[k];box.replaceChildren();q.value='';
+ for(const o of opts){
+ const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';l.className='pick';l.append(c,document.createTextNode(o.label));box.append(l);o.c=c;o.l=l
+ }
+ function update(){
+ const visible=opts.filter(o=>o.l.style.display!=='none'),n=visible.filter(o=>o.c.checked).length;
+ all.checked=n>0&&n===visible.length;all.indeterminate=n>0&&n<visible.length;
+ const size=opts.filter(o=>o.c.checked).length;go.textContent='حذف المحدد ('+size+')';go.disabled=!size
+ }
+ q.oninput=()=>{for(const o of opts)o.l.style.display=normS_(o.label).includes(normS_(q.value))?'':'none';update()};
+ box.onchange=update;all.onchange=()=>{opts.forEach(o=>{if(o.l.style.display!=='none')o.c.checked=all.checked});update()};
+ go.onclick=()=>runErase(k,opts.filter(o=>o.c.checked));update();openModal('chooseDelete');q.focus()
+}
+function bindBatch(table){
+ const targets=[...table.querySelectorAll('button[data-kind]')];
+ let bar=table.previousElementSibling;
+ if(!bar?.classList.contains('batchTools'))bar=null;
+ if(!targets.length||CURRENT_ROLE!=='admin'){bar?.remove();return}
+ if(!bar){
+ bar=document.createElement('div');bar.className='batchTools';
+ bar.innerHTML='<label class="pick"><input type="checkbox"> تحديد الكل</label><button class="btn-danger">حذف المحدد</button>';table.before(bar)
+ }
+ const all=bar.querySelector('input'),go=bar.querySelector('button');
+ const rows=targets.map(b=>{
+ const tr=b.closest('tr');let c=tr.querySelector('.batchCheck');
+ if(!c){const l=document.createElement('label');l.className='pick';l.innerHTML='<input type="checkbox" class="batchCheck" aria-label="تحديد للحذف">';tr.cells[0].prepend(l);c=l.firstChild}
+ const label=[...tr.cells].slice(0,-1).map(x=>x.textContent.trim()).join(' · ');
+ return {tr,c,id:b.dataset.target,label}
+ });
+ function update(){const n=rows.filter(r=>r.c.checked).length;all.checked=n===rows.length;all.indeterminate=n>0&&!all.checked;go.disabled=!n;go.textContent='حذف المحدد ('+n+')'}
+ all.onchange=()=>{rows.forEach(r=>r.c.checked=all.checked);update()};rows.forEach(r=>r.c.onchange=update);
+ go.onclick=()=>runErase(targets[0].dataset.kind,rows.filter(r=>r.c.checked));update()
+}
+new MutationObserver(events=>{
+ const tables=new Set();
+ for(const e of events){
+ if(e.target.tagName==='TBODY')tables.add(e.target.closest('table'));
+ for(const n of e.addedNodes)if(n.nodeType===1){if(n.matches('table'))tables.add(n);n.querySelectorAll('table').forEach(t=>tables.add(t))}
+ }
+ for(const t of tables)if(t?.isConnected)bindBatch(t)
+}).observe(document.body,{subtree:true,childList:true});
+</script>
+
+</body></html>
