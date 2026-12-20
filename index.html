@@ -905,7 +905,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.1 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.2 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1998,6 +1998,7 @@ return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>فاتورة - ${esc(g.client)}</title>
 
 <style>
@@ -3070,6 +3071,7 @@ return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>تقرير المنتجات</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -3179,7 +3181,7 @@ if (!rows.length) { w.close(); return toast("لا توجد منتجات للتص
 const period = (fromD || toD) ? `${fromD || 'البداية'} إلى ${toD || 'اليوم'}` : 'كل الفترات';
 w.document.open();
 w.document.write(buildProductsReportHTML(rows, { wh: wh || 'كل المخازن', period }, mode));
-w.document.close();
+w.document.close();setupPrintPreview(w);
 } catch (e) { try { w.close(); } catch (x) {} errH(e); }
 }
 async function saveProductListItem() {
@@ -3249,6 +3251,7 @@ return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(listName)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -3336,7 +3339,7 @@ hideL();
 if (!rows.length) { w.close(); return toast("الليستة فاضية", true); }
 w.document.open();
 w.document.write(buildListPageHTML(listName, rows, mode));
-w.document.close();
+w.document.close();setupPrintPreview(w);
 } catch (e) { try { w.close(); } catch (x) {} errH(e); }
 }
 async function deleteProductListItem(id) {
@@ -3922,16 +3925,276 @@ function tools(w){
  const [t,u]=bar.children;
  t.onclick=()=>{on=!on;t.textContent=on?'اضغط على سطر لإخفائه، أو هنا للانتهاء':'✂️ إخفاء من الطباعة';d.body.style.cursor=on?'crosshair':''};
  u.onclick=()=>{const x=undo.pop();if(x)x[0].style.display=x[1]};
- d.addEventListener('click',e=>{if(!on||e.target.closest('#rmbar,.toolbar'))return;
+ d.addEventListener('click',e=>{if(!on||e.target.closest('#rmbar,.toolbar')||t.disabled)return;
   const el=e.target.closest('tr,li,p,h1,h2,h3,h4,h5,img,div');if(!el||el===d.body||el.querySelector('.toolbar'))return;
   e.preventDefault();e.stopPropagation();undo.push([el,el.style.display]);el.style.display='none'},true);
 }
-const open0=window.open.bind(window);
-window.open=function(url,...a){const w=open0(url,...a);
- if(w&&!url){let n=0;const t=setInterval(()=>{try{const d=w.document;if(d.readyState==='complete'&&d.body&&d.body.children.length){clearInterval(t);if(!d.getElementById('rmbar'))tools(w)}}catch(e){clearInterval(t)}if(++n>60)clearInterval(t)},250)}
- return w};
+// Print controls shared by invoice, inventory report, price list and screen previews.
+function setupPaper(w){
+ const d=w.document,root=d.querySelector('#invoice-content,#list-content,#report-content,#c'),bar=d.querySelector('.toolbar');
+ if(!root||!bar||d.getElementById('paperControls'))return;
+ const $=s=>d.querySelector(s),make=tag=>d.createElement(tag);
+ if(!$('meta[name=viewport]')){const vp=make('meta');vp.name='viewport';vp.content='width=device-width,initial-scale=1';d.head.append(vp)}
+ const inv=root.id==='invoice-content',key='alaa.paper.'+(inv?'invoice':'report');
+ const css=make('style'),page=make('style');
+ const thermal=`
+.ticket,.ticket *{box-sizing:border-box!important;font-family:Arial,Tahoma,sans-serif!important;color:#000!important;letter-spacing:normal!important;white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;max-width:100%!important;line-height:1.45!important}
+.ticket{width:72mm!important;direction:rtl!important;margin:0 auto!important;padding:0!important;background:#fff!important;font-size:13px!important;display:flow-root!important;text-align:right}
+.ticket .invoice-container,.ticket.wrap{width:100%!important;padding:0!important;margin:0 auto!important}
+.ticket.wrap{width:72mm!important}
+.ticket p,.ticket h1,.ticket h2,.ticket h3,.ticket h4{margin:2px 0!important;padding:0!important}
+.ticket .header,.ticket h2{margin:0 0 6px!important;padding:0 0 5px!important;text-align:center!important;border-bottom:2px solid!important}
+.ticket .header h1,.ticket h2{font-size:20px!important}
+.ticket .header .invoice-title,.ticket .title{font-size:15px!important;margin:0 0 4px!important;font-weight:bold}
+.ticket .shop-info-row,.ticket .shop-row,.ticket .shop-info-col,.ticket .info-row,.ticket .totals,.ticket .sg{display:block!important;text-align:right!important;margin:0!important;padding:0!important;border:0!important}
+.ticket .shop-sub,.ticket .date{font-size:12px!important;text-align:center!important}
+.ticket .info-section{margin:0 0 5px!important}
+.ticket .info-item{font-size:13px!important}
+.ticket table,.ticket tbody,.ticket tfoot{display:block!important;width:100%!important;margin:0!important;padding:0!important;border:0!important}
+.ticket thead,.ticket .noprint,.ticket .rowTitle,.ticket button,.ticket input{display:none!important}
+.ticket tr:not([style*="display: none"]){display:grid!important;grid-template-columns:1fr 1fr;column-gap:5px;padding:5px 0!important;border-top:1px dashed #000!important;break-inside:avoid}
+.ticket td,.ticket th{display:block!important;width:auto!important;font-size:12px!important;text-align:right!important;padding:0!important;border:0!important;background:white!important}
+.ticket .lineName,.ticket [colspan]{grid-column:1/-1;font-size:14px!important;font-weight:bold}
+.ticket .amount{font-weight:bold} .ticket label{display:block;font-weight:bold;margin-top:4px}
+.ticket .lineName{display:flex!important;align-items:baseline;gap:4px}
+.ticket .ticketLabel{font-size:11px;font-weight:normal;display:inline-block;margin-left:4px} .ticket .info-item strong,.ticket .shop-sub strong{margin-left:3px} .ticket .lineName .ticketLabel{margin-left:0}
+.ticket .totals{border-top:1px solid!important;padding:4px 0!important;break-inside:avoid}
+.ticket .total-item{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;font-weight:bold;font-size:14px;margin:1px 0}
+.ticket .total-item[style]{display:block!important;text-align:right!important;font-size:12px!important}
+.ticket .footer{border-top:1px dashed!important;font-size:11px!important;text-align:center!important;margin:5px 0 0!important;padding-top:4px!important}
+.ticket .sg span{display:block;margin-top:16px}
+.ticket .grid,.ticket .grid-2,.ticket .row-item,.ticket .card{display:block!important;width:100%!important;padding:2px!important;margin:0!important}
+.ticket .skipCell,.ticket tr.rowTitle,.ticket td.noprint,.ticket th.noprint,.ticket [hidden]{display:none!important}
+`;
+ css.textContent=thermal+`
+html,body{margin:0;padding:0}
+body{background:#eef3f6}
+.toolbar{position:relative;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px;gap:7px;background:white;border-bottom:1px solid #cddbe3;font:14px Arial,Tahoma,sans-serif;direction:rtl}
+.toolbar *{box-sizing:border-box;font-family:inherit}
+.toolbar [hidden]{display:none!important}
+.toolbar button,.toolbar select,.toolbar summary,#rmbar button{font:bold 14px Arial,Tahoma,sans-serif!important;cursor:pointer;min-height:40px;padding:8px 12px!important;border:1px solid #bacfd9;border-radius:9px;background:white;color:#164569}
+.toolbar button:disabled{opacity:.55;cursor:wait}
+.toolbar .btn-print{background:#103e60!important;color:white!important;border-color:#103e60}
+.toolbar .btn-pdf{background:#e7f5f0!important;color:#125d50!important}
+#paperControls{order:-2;width:100%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+#paperControls strong{color:#21455e}
+#paperControls [aria-pressed=true]{background:#09685f;color:#fff;border-color:#09685f}
+#paperNote,#paperStatus,#directPanel{font-size:13px;line-height:1.55;text-align:center;width:100%;max-width:900px;color:#345368}
+#paperStatus{color:#863712;font-weight:bold}
+#paperStatus:empty{display:none}
+#directPanel summary{display:inline-block;background:#f0f7fa;min-height:0}
+#directPanel p{margin:8px auto}
+#directPanel button,#directPanel select{margin:3px;max-width:100%}
+#rmbar{position:static!important;justify-content:center;flex-wrap:wrap;margin:14px auto}
+@media screen{
+ #invoice-content,#list-content,#report-content,#c{background:white;margin:14px auto;max-width:900px;padding:14px;overflow-x:auto}
+ body.thermalView .ticket{margin:12px auto!important;box-shadow:0 0 0 4mm white,0 3px 24px #122b4025;overflow:visible}
+ body.thermalView{padding-bottom:14px}
+ .invoice-container table{table-layout:fixed}
+ .invoice-container td,.invoice-container th{overflow-wrap:anywhere}
+ @media(max-width:580px){#invoice-content,.invoice-container{padding:5px!important;margin:0 auto!important}.invoice-container th,.invoice-container td{font-size:11px;padding:5px 2px!important}.shop-info-col{min-width:125px}.info-row{gap:5px}}
+}
+@media print{
+ .toolbar,#rmbar,.noprint{display:none!important}
+ html,body{margin:0!important;padding:0!important;background:white!important}
+ body *{overflow:visible!important}
+ .invoice-container,.wrap{padding:0!important;margin:0 auto!important}
+ tr,.totals,.sg,.header{break-inside:avoid}
+ table{max-width:100%}th,td{overflow-wrap:anywhere}
+}
+`;
+ d.head.append(css,page);
+ const controls=make('div');controls.id='paperControls';
+ controls.innerHTML='<strong>مقاس الورق</strong><button id="paperA4">ورق A4</button><button id="paper80">إيصال ٨٠ مم</button>';
+ bar.prepend(controls);
+ const print=bar.querySelector('.btn-print,#pr,[onclick*="print()"]'),pdf=bar.querySelector('.btn-pdf,#pdf,[onclick*="downloadPDF"]');
+ const note=make('p'),status=make('p'),panel=make('details');
+ note.id='paperNote';status.id='paperStatus';status.setAttribute('role','status');panel.id='directPanel';
+ panel.innerHTML=`<summary>اتصال مباشر بطابعة حرارية ▾</summary>
+ <p>لطابعات ESC/POS التي تدعم طباعة الصور فقط. اختر الطابعة من نافذة الجهاز ثم أكّد الإرسال مرة واحدة.</p>
+ <label>عرض الطباعة <select id="dots"><option value="576">٥٧٦ نقطة</option><option value="512">٥١٢ نقطة</option><option value="480">٤٨٠ نقطة</option></select></label>
+ <div><button data-wire="ble">بلوتوث BLE</button><button data-wire="serial">بلوتوث مقترن أو منفذ COM</button><button data-wire="usb">كابل USB</button></div>
+ <label>سرعة منفذ COM فقط <select id="speed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+ <p>لو الطابعة مش ظاهرة، جرّب طباعة الجهاز أو افتح ملف PDF في تطبيق الطابعة. للواي فاي اختار طابعة الشبكة من نافذة طباعة الجهاز.</p>`;
+ bar.append(note,panel,status);
+ print.classList.add('btn-print');print.textContent='طباعة من الجهاز';
+ pdf.classList.add('btn-pdf');
+ const nav=w.navigator,share=make('button');share.id='shareReceipt';share.textContent='مشاركة الإيصال PDF';bar.insertBefore(share,note);
+ let roll=false,busy=false,shareFile=null;
+ for(const id of ['speed','dots']){
+  const sel=$('#'+id);
+  try{const saved=w.localStorage.getItem('alaa.print.'+id);if([...sel.options].some(o=>o.value===saved))sel.value=saved}catch{}
+  sel.onchange=()=>{try{w.localStorage.setItem('alaa.print.'+id,sel.value)}catch{}}
+ }
+ const api={usb:nav.usb,serial:nav.serial,ble:nav.bluetooth};
+ panel.querySelectorAll('[data-wire]').forEach(b=>{
+  if(!api[b.dataset.wire])b.title='الاتصال المباشر من هذا المتصفح غير متاح. استخدم طباعة الجهاز.'
+ });
+ const info=t=>status.textContent=t;
+ function clearFile(){shareFile=null;share.textContent='مشاركة الإيصال PDF'}
+ function size(){
+  const h=Math.max(90,Math.ceil(root.getBoundingClientRect().height*25.4/96)+12);
+  const rule=roll?'@page{size:80mm '+Math.min(1200,h)+'mm;margin:4mm}':'@page{size:A4 portrait;margin:12mm 10mm}';
+  if(page.textContent!==rule)page.textContent=rule;
+  return h
+ }
+ function labelRows(){
+  for(const table of root.querySelectorAll('table')){
+   const first=table.rows[0];if(!first)continue;
+   const headings=first.querySelector('th')?[...first.cells].map(c=>c.innerText.trim()):[];
+   if(root.id==='report-content')headings.splice(0,headings.length,'م','الكود','المنتج','رصيد كرتونة','رصيد قطعة','مباع كرتونة','مباع قطعة');
+   if(headings.length&&!table.tHead)first.classList.add('rowTitle');
+   for(const row of table.rows){
+    if(row.parentElement.tagName==='THEAD'||row.classList.contains('rowTitle'))continue;
+    const cells=[...row.cells];let n=0;
+    for(const c of cells){
+     const key=headings[n]||'',index=n;n+=c.colSpan;
+     if(c.classList.contains('noprint')||c.colSpan>1)continue;
+     if((inv||headings.includes('المنتج'))&&index===0&&['م','#'].includes(key)){c.classList.add('skipCell');continue}
+     const name=key==='المنتج',txt=name?cells[0].classList.contains('skipCell')?cells[0].textContent.trim()+' ـ ':'':key?key+'  ':'';
+     if(name)c.classList.add('lineName');
+     if(key==='الإجمالي')c.classList.add('amount');
+     if(txt&&c.textContent.trim()){const lbl=make('span');lbl.className='ticketLabel';lbl.textContent=txt;c.prepend(lbl)}
+    }
+   }
+  }
+ }
+ function select(v){
+  if(busy)return;
+  clearFile();info('');roll=v;
+  root.querySelectorAll('.ticketLabel').forEach(x=>x.remove());
+  if(roll)labelRows();
+  root.classList.toggle('ticket',roll);d.body.classList.toggle('thermalView',roll);
+  $('#paperA4').setAttribute('aria-pressed',String(!roll));$('#paper80').setAttribute('aria-pressed',String(roll));
+  panel.hidden=!roll;share.hidden=!roll||!nav.share||!nav.canShare;
+  note.textContent=(roll?'اختار رول 80 مم بالحجم الفعلي 100% من إعدادات الطابعة. ':'اختار ورق A4 من إعدادات الطابعة. ')+'زر الطباعة يعرض طابعات الجهاز المتاحة عبر Wi-Fi أو USB أو البلوتوث.';
+  try{w.localStorage.setItem(key,roll?'80':'A4')}catch{}
+  size()
+ }
+ $('#paperA4').onclick=()=>select(false);$('#paper80').onclick=()=>select(true);
+ let pref;try{pref=w.localStorage.getItem(key)}catch{}
+ select(pref==='80');
+ new w.ResizeObserver(()=>{if(roll)size()}).observe(root);
+ new w.MutationObserver(clearFile).observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
+ w.addEventListener('beforeprint',size);
+ print.onclick=()=>{size();w.focus();w.print()};
+ const fileName=()=>((d.title||'إيصال').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,85)||'إيصال')+'-80mm.pdf';
+ async function render(asImage){
+  if(!window.html2pdf)throw Error('tool');
+  await Promise.all([d.fonts.ready,document.fonts.ready]);
+  const height=size();
+  if(height>3000)throw Error('long');
+  const host=document.createElement('div'),styles=document.createElement('style');
+  styles.textContent=thermal;host.append(styles);
+  const copy=document.importNode(root,true);
+  copy.querySelectorAll('script,style,.noprint,.skipCell,.rowTitle,thead').forEach(x=>x.remove());
+  copy.removeAttribute('id');host.append(copy);host.dir='rtl';
+  const job=window.html2pdf().set({
+   margin:[4,4,4,4],pagebreak:{mode:['css'],avoid:['tr','.totals']},
+   image:{type:'png'},html2canvas:{scale:2.25,backgroundColor:'#ffffff',scrollX:0,scrollY:0,logging:false},
+   jsPDF:{unit:'mm',format:[80,Math.min(1200,height+6)],orientation:'portrait',compress:true}
+  }).from(host).toCanvas();
+  const canvas=await job.get('canvas');
+  if(!canvas||!canvas.height||!canvas.width)throw Error('blank');
+  const pix=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  if(!pix.some((v,i)=>i%4===0&&v<100))throw Error('blank');
+  return asImage?canvas:await job.outputPdf('blob')
+ }
+ async function action(fn){
+  if(busy)return;
+  busy=true;info('جاري التجهيز…');
+  const btns=[...bar.querySelectorAll('button:not(:disabled),select:not(:disabled)'),...d.querySelectorAll('#rmbar button')];
+  btns.forEach(b=>b.disabled=true);
+  try{await fn()}catch(e){
+   info(['NotFoundError','AbortError'].includes(e.name)?'تم الإلغاء.':e.message==='long'?'الإيصال طويل. استخدم طباعة الجهاز.':e.message==='unsupported'?'الاتصال ده غير متاح هنا. استخدم طباعة الجهاز أو افتح PDF في تطبيق الطابعة.':e.message==='partial'?'انقطع الإرسال. راجع آخر جزء اتطبع قبل المحاولة تاني.':'تعذر التجهيز أو الاتصال. جرّب طباعة الجهاز وتأكد من تعريف الطابعة والسماح بالاتصال.')
+  }finally{busy=false;btns.forEach(b=>b.disabled=false)}
+ }
+ bar.addEventListener('click',e=>{
+  if(!pdf.contains(e.target)||!roll)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  action(async()=>{
+   const blob=await render(false),link=make('a');
+   link.href=w.URL.createObjectURL(blob);link.download=fileName();d.body.append(link);link.click();link.remove();w.setTimeout(()=>w.URL.revokeObjectURL(link.href),60000);
+   info('تم تجهيز ملف الإيصال بعرض 80 مم.')
+  })
+ },true);
+ share.onclick=()=>action(async()=>{
+  if(shareFile){await nav.share({files:[shareFile]});info('');return}
+  const f=new w.File([await render(false)],fileName(),{type:'application/pdf'});
+  if(!nav.canShare({files:[f]})){info('الجهاز لا يشارك ملفات PDF من المتصفح. احفظ الملف وافتحه في تطبيق الطابعة.');return}
+  shareFile=f;share.textContent='اختيار تطبيق الطباعة';info('الإيصال جاهز. اضغط على اختيار تطبيق الطباعة.')
+ });
+ // Raster printing keeps Arabic shaping and mixed digits independent of printer code pages.
+ function raster(canvas,width){
+  const dst=document.createElement('canvas');dst.width=width;dst.height=Math.round(width*canvas.height/canvas.width);
+  const ctx=dst.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,width,dst.height);ctx.drawImage(canvas,0,0,width,dst.height);
+  const rows=[],stride=width/8;let ink=0;
+  for(let y=0;y<dst.height;y+=128){
+   const h=Math.min(128,dst.height-y),rgba=ctx.getImageData(0,y,width,h).data,buf=new Uint8Array(8+stride*h);
+   buf.set([29,118,48,0,stride,0,h,0]);
+   for(let p=0;p<width*h;p++)if(rgba[p*4]<166){buf[8+(p>>3)]|=128>>(p&7);ink++}
+   rows.push(buf)
+  }
+  if(!ink)throw Error('blank');
+  return [Uint8Array.of(27,64),...rows,Uint8Array.of(10,10,10)]
+ }
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function direct(type){
+  let close=async()=>{},send,deviceName='',started=false;
+  const approve=()=>w.confirm('إرسال نسخة واحدة من الإيصال إلى '+deviceName+'؟ تأكد أنها طابعة حرارية 80 مم متوافقة مع ESC/POS.');
+  const unavailable=()=>{throw Error('unsupported')};
+  try{
+   if(type==='usb'){
+    if(!nav.usb)unavailable();
+    const dev=await nav.usb.requestDevice({filters:[{classCode:7}]});
+    deviceName=dev.productName||'طابعة USB';if(!approve())return info('تم الإلغاء.');
+    await dev.open();close=()=>dev.close();
+    if(!dev.configuration)await dev.selectConfiguration(dev.configurations[0].configurationValue);
+    const intf=dev.configuration.interfaces.find(i=>i.alternate.interfaceClass===7&&i.alternate.endpoints.some(e=>e.direction==='out'&&e.type==='bulk'));
+    if(!intf)unavailable();
+    const ep=intf.alternate.endpoints.find(e=>e.direction==='out'&&e.type==='bulk');
+    await dev.claimInterface(intf.interfaceNumber);
+    send=async data=>{const r=await dev.transferOut(ep.endpointNumber,data);if(r.status!=='ok'||r.bytesWritten!==data.length)throw Error('usb')}
+   }else if(type==='serial'){
+    if(!nav.serial)unavailable();
+    const port=await nav.serial.requestPort();deviceName='المنفذ المحدد';if(!approve())return info('تم الإلغاء.');
+    await port.open({baudRate:Number($('#speed').value)});let writer;
+    close=async()=>{writer?.releaseLock();await port.close()};
+    writer=port.writable.getWriter();send=x=>writer.write(x)
+   }else{
+    if(!nav.bluetooth)unavailable();
+    const profiles=[[0xff00,0xff02],[0x18f0,0x2af1],[0xffe0,0xffe1],[0xfff0,0xfff2],['6e400001-b5a3-f393-e0a9-e50e24dcca9e','6e400002-b5a3-f393-e0a9-e50e24dcca9e']];
+    const dev=await nav.bluetooth.requestDevice({filters:profiles.map(([id])=>({services:[id]}))});
+    deviceName=dev.name||'طابعة BLE';if(!approve())return info('تم الإلغاء.');
+    const gatt=await dev.gatt.connect();close=()=>dev.gatt.disconnect();
+    let channel;
+    for(const [id,out] of profiles)try{
+     const service=await gatt.getPrimaryService(id),ch=await service.getCharacteristic(out);
+     if(ch.properties.write||ch.properties.writeWithoutResponse){channel=ch;break}
+    }catch{}
+    if(!channel)unavailable();
+    send=async data=>{
+     for(let p=0;p<data.length;p+=20){
+      const packet=data.subarray(p,p+20);
+      if(channel.properties.write&&channel.writeValueWithResponse)await channel.writeValueWithResponse(packet);
+      else if(channel.writeValueWithoutResponse&&channel.properties.writeWithoutResponse){await channel.writeValueWithoutResponse(packet);await delay(12)}
+      else await channel.writeValue(packet)
+     }
+    }
+   }
+   const chunks=raster(await render(true),Number($('#dots').value));
+   started=true;
+   for(let i=0;i<chunks.length;i++){info('جاري الإرسال إلى الطابعة… '+Math.round(i/chunks.length*100)+'٪');await send(chunks[i])}
+   info('تم إرسال الإيصال. راجع الطابعة للتأكد من خروج الورقة.')
+  }catch(e){if(started)throw Error('partial');throw e}
+  finally{try{await close()}catch{}}
+ }
+ panel.querySelectorAll('[data-wire]').forEach(b=>b.onclick=()=>action(()=>direct(b.dataset.wire)));
+}
+
+window.setupPrintPreview=function(w){if(!w.document.getElementById('rmbar')){setupPaper(w);tools(w)}};
 /* الفواتير تفتح معاينة أولاً (بدون طباعة تلقائية) */
-async function preview(g){if(!g)return;showL();const x=await fetchInvoiceExtra(g);hideL();const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);w.document.write(buildInvoicePageHTML(g,new Date(g.timestamp).toLocaleString('ar-EG'),x));w.document.close()}
+async function preview(g){if(!g)return;const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);showL();let x;try{x=await fetchInvoiceExtra(g)}finally{hideL()}if(w.closed)return;w.document.open();w.document.write(buildInvoicePageHTML(g,new Date(g.timestamp).toLocaleString('ar-EG'),x));w.document.close();setupPrintPreview(w)}
 window.printInvoice=window.exportInvoicePDF=i=>preview(currentInvoiceGroups[i]);
 window.printLastInvoice=window.exportLastInvoicePDF=()=>preview(lastSubmittedInvoiceGroup);
 /* طباعة أي شاشة */
@@ -3940,7 +4203,7 @@ $('x-print').onclick=()=>{
  to.forEach((el,i)=>{const f=from[i];el.replaceWith(f.type==='checkbox'?(f.checked?'✓':''):f.tagName==='SELECT'?(f.value?f.options[f.selectedIndex].text:''):f.value)});
  c.querySelectorAll('.batchTools,.pick').forEach(e=>e.remove());c.querySelectorAll('button,script,datalist,.return-sub-panel:not(.active)').forEach(e=>e.remove());
  const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
- w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}label,strong,h3,h4,th{color:#075e86}th{background:#e2f2fc}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();
+ w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}label,strong,h3,h4,th{color:#075e86}th{background:#e2f2fc}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();setupPrintPreview(w);
  w.document.getElementById('pdf').onclick=()=>html2pdf().set({margin:8,filename:'تقرير.pdf',html2canvas:{scrollX:0,scrollY:0,scale:2}}).from(w.document.getElementById('c').outerHTML).save();
 };
 setInterval(()=>{$('x-print').style.display=$('app').offsetParent?'block':'none'},800);
@@ -4030,7 +4293,7 @@ const body=`<style>#c{direction:rtl;font-family:Cairo,Tahoma;color:#000;backgrou
 ${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td>${i.c}</td><td>${i.u}</td><td>${m(i.price)}</td><td>${m((i.c+i.u)*i.price)}</td></tr>`).join('')}
 <tr><th colspan="3">الإجمالي</th><th>${sum('c')}</th><th>${sum('u')}</th><th></th><th>${m(sum('t'))} ج.م</th></tr></table>
 <div class="sg"><span>توقيع أمين المخزن: ..................</span><span>توقيع المندوب: ..................</span></div>`;
-w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>كشف تحميل - ${esc(rep)}</title><style>body{padding:12px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="pr">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${body}</div></body></html>`);w.document.close();
+w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>كشف تحميل - ${esc(rep)}</title><style>body{padding:12px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="pr">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${body}</div></body></html>`);w.document.close();setupPrintPreview(w);
 w.document.getElementById('pr').onclick=()=>w.print();
 w.document.getElementById('pdf').onclick=()=>{if(!window.html2pdf)return w.alert('تعذر تحميل أداة PDF، استخدم طباعة ثم حفظ كـ PDF');html2pdf().set({margin:8,filename:'كشف-تحميل-'+rep+'.pdf',html2canvas:{scrollX:0,scrollY:0,scale:2},jsPDF:{format:'a4'}}).from(w.document.getElementById('c').outerHTML).save()};
 }
