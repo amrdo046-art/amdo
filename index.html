@@ -178,7 +178,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>قطعة</label><input type="number" id="inv-p" value="0" min="0"></div>
 <div><label>حد التنبيه</label><input type="number" id="inv-m" placeholder="بدون تغيير" min="0" step="1" inputmode="numeric"></div>
 </div>
-<button id="openPrices" type="button" onclick="openBatchPricing()">تعديل أسعار عدة أصناف</button>
+<button id="openPrices" type="button" onclick="openBatchPricing()">تعديل أسماء وأسعار عدة أصناف</button>
 <button onclick="submitInv()" style="margin-top:15px; width:100%;">📤 حفظ التوريد</button>
 <div id="last-inv-addition-container" style="margin-top: 15px;"></div>
 <h4 style="color:var(--accent2); margin-top:20px; margin-bottom:10px; font-size:14px;">إدارة المخازن والمنتجات</h4>
@@ -899,7 +899,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.4 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.5 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1066,7 +1066,7 @@ function renderLowStockList() {
 const box = document.getElementById('notif-list');
 if (lowStockCache === null) { box.innerHTML = '<p style="color:var(--muted); font-size:12px;">تنبيهات المخزون غير متاحة</p>'; return; }
 box.innerHTML = lowStockCache.length
-? lowStockCache.map(r => `<div class="notif-item">📦 <b>${esc(r.product_name)}</b><br>الرصيد: ${num_(r.carton)}ك / ${num_(r.piece)}ق (الحد: ${num_(r.min_alert)})</div>`).join('')
+? lowStockCache.map(r => `<div class="notif-item">📦 <b data-product-label>${esc(r.product_name)}</b><br>الرصيد: ${num_(r.carton)}ك / ${num_(r.piece)}ق (الحد: ${num_(r.min_alert)})</div>`).join('')
 : '<p style="color:var(--muted); font-size:12px; text-align:center;">لا يوجد أصناف وصلت للحد الأدنى في المخزن الرئيسي 👍</p>';
 }
 /* ===== كاش التحليلات: ما بيتعمل طلب جديد للسيرفر إلا لو حصلت عملية بتأثر على الأرقام (بيع/مرتجع/حذف/مصروف...) أو ضغطت "تحديث" ===== */
@@ -1166,7 +1166,7 @@ dl.innerHTML = Object.keys(db.productMap).filter(n => db.productMap[n].code)
 /* ✅ داتاليست منفصلة للبحث بالاسم (مش بالكود) عشان حقل "المنتج" في بحث التوريدات يفلتر صح */
 const dlNames = document.getElementById('prod-names-datalist');
 if (dlNames) {
-dlNames.innerHTML = (db.products || []).map(n => `<option value="${escAttr(n)}"></option>`).join('');
+dlNames.innerHTML = (db.products || []).map(n => `<option value="${esc(n)}"></option>`).join('');
 }
 }
 const elBy=id=>document.getElementById(id);
@@ -1817,7 +1817,7 @@ const rows = (data || []).map(mapReturnRow);
 document.getElementById('ret-date-results').innerHTML = rows.length ? rows.map(r => `<tr>
 <td>${new Date(r.timestamp).toLocaleTimeString('ar-EG')}</td>
 <td>${returnRowLabel(r)}</td>
-<td>${esc(r.product)}</td>
+<td data-product-label>${esc(r.product)}</td>
 <td>${esc(r.carton)}</td>
 <td>${esc(r.piece)}</td>
 <td><button class="btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:11px;" data-kind="return" data-target="${esc(r.groupId)}" onclick="oneSelected(this)">حذف وعكس الحركة</button></td>
@@ -1848,7 +1848,7 @@ const r = mapReturnRow(row);
 document.getElementById('ret-log-current').innerHTML = `
 <div class="card" style="max-width:100%; text-align:right;">
 <div>${returnRowLabel(r)}</div>
-<div>📦 <b>${esc(r.product)}</b></div>
+<div>📦 <b data-product-label>${esc(r.product)}</b></div>
 <div style="color:var(--muted); font-size:12px;">📅 ${new Date(r.timestamp).toLocaleString('ar-EG')}</div>
 <div>كرتونة: ${esc(r.carton)} — قطعة: ${esc(r.piece)}</div>
 <button class="btn-danger" style="margin-top:10px;" onclick="undoReturnEntry('${escAttr(r.groupId)}', showLatestReturn)">حذف وعكس الحركة</button>
@@ -1895,7 +1895,7 @@ document.getElementById('date-results').innerHTML = currentInvoiceGroups.length 
 <td>${new Date(g.timestamp).toLocaleTimeString('ar-EG')}</td>
 <td>${esc(g.warehouse)}</td>
 <td>${esc(g.client)}</td>
-<td>${g.items.map(i => `${esc(i.product)} (${esc(i.carton)}ك+${esc(i.piece)}ق)`).join('، ')}</td>
+<td>${g.items.map(i => `<span data-product-label>${esc(i.product)}</span> (${esc(i.carton)}ك+${esc(i.piece)}ق)`).join('، ')}</td>
 <td>${g.totalInvoice.toFixed(2)}</td>
 <td>${g.paid.toFixed(2)}</td>
 <td style="color:var(--danger)">${g.invoiceDebt.toFixed(2)}</td>
@@ -2343,7 +2343,7 @@ document.getElementById('c-inv-period-label').textContent = label;
 document.getElementById('c-invoices-tbody').innerHTML = currentInvoiceGroups.length ? currentInvoiceGroups.map((g, idx) => `<tr>
 <td>${new Date(g.timestamp).toLocaleString('ar-EG')}</td>
 <td>${esc(g.warehouse)}</td>
-<td>${g.items.map(i => `${esc(i.product)} (${esc(i.carton)}ك+${esc(i.piece)}ق)`).join('، ')}</td>
+<td>${g.items.map(i => `<span data-product-label>${esc(i.product)}</span> (${esc(i.carton)}ك+${esc(i.piece)}ق)`).join('، ')}</td>
 <td>${g.totalInvoice.toFixed(2)}</td>
 <td>${g.paid.toFixed(2)}</td>
 <td style="color:var(--danger)">${g.invoiceDebt.toFixed(2)}</td>
@@ -2794,6 +2794,52 @@ function alertLimit(id,emptyValue){
  }
  return f.value===''?emptyValue:f.valueAsNumber;
 }
+function applyProductEdits(changes,products){
+ const names=new Map(changes.filter(c=>c.new_name).map(c=>[c.name,c.new_name]));
+ const renamed=n=>names.get(n)??n;
+ const source=new Map(products.map(p=>[p.id,p]));
+ for(const {id,name,prices:[cost,price,cartCost,cart]} of changes){
+  const p=source.get(id),target=renamed(name);
+  db.productMap[target]={unit:p.sale_mode,code:p.code||'',price,cost,cart,cartCost,margin:profitAmount(price,cost),cartMargin:profitAmount(cart,cartCost)};
+  if(name!==target){
+   delete db.productMap[name];
+   const unit=safeStorage.getItem(unitKey(name));
+   if(unit)safeStorage.setItem(unitKey(target),unit);
+   safeStorage.removeItem(unitKey(name));
+  }
+ }
+ if(names.size){
+  db.products=[...new Set([...db.products.map(renamed),...Object.keys(db.productMap)])].sort((a,b)=>a.localeCompare(b,'ar'));
+  const options=buildProductOptions(db.products,true);
+  document.querySelectorAll('.pr-sel,#inv-prod,#stk-prod,#ret-prod,#pt-product,#pp-prod,#pli-prod,#del-pr-select').forEach(sel=>{
+   const value=renamed(sel.value);
+   sel.innerHTML=sel.id==='del-pr-select'?buildProductOptions(db.products,false):options;
+   if(value)sel.value=value;
+   const search=sel.previousElementSibling;
+   if(search?.classList.contains('psearch'))search.value='';
+  });
+  document.querySelectorAll('#sup-search-product,#pli-code,.row-item input[list="prod-codes-datalist"]').forEach(f=>{
+   if(names.has(f.value)&&!products.some(p=>p.code===f.value))f.value=renamed(f.value);
+  });
+  populateProductCodesDatalist();
+  if(lastInvAddition&&names.has(lastInvAddition.product))saveLastInvAddition({...lastInvAddition,product:renamed(lastInvAddition.product)});
+  for(const g of [...currentInvoiceGroups,lastSubmittedInvoiceGroup]){
+   for(const line of g?.items||[])line.product=renamed(line.product);
+  }
+  for(const r of [...(lowStockCache||[]),...cretSelectedInvoiceItems])r.product_name=renamed(r.product_name);
+  if(notifPanelOpen)renderLowStockList();
+  document.querySelectorAll('[data-product-label]').forEach(el=>{
+   if(names.has(el.textContent))el.textContent=renamed(el.textContent);
+  });
+ }
+ document.querySelectorAll('#plb-results input[data-name]').forEach(f=>{
+  f.dataset.name=renamed(f.dataset.name);listRowProfit(f)
+ });
+ if(changes.some(c=>renamed(c.name)===elBy('pp-prod').value))loadProductPricing();
+ if(changes.some(c=>renamed(c.name)===elBy('pli-prod').value))onListProdChange();
+ markAnalyticsDirty();
+}
+
 async function openBatchPricing(){
  if(CURRENT_ROLE!=='admin'||elBy('priceBatch'))return;
  return singleWrite('openPriceBatch',async()=>{
@@ -2807,8 +2853,8 @@ async function openBatchPricing(){
   if(CURRENT_ROLE!=='admin'||!data.length)return toast('لا توجد منتجات للتعديل',true);
   const modal=document.createElement('div');modal.className='x-ov';modal.id='priceBatch';
   modal.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="bpTitle">
-   <header><h3 id="bpTitle">تعديل أسعار عدة أصناف</h3>
-   <p>عدّل التكلفة أو سعر البيع بالجنيه. الربح بيتحسب تلقائيًا لكل وحدة.</p>
+   <header><h3 id="bpTitle">تعديل أسماء وأسعار عدة أصناف</h3>
+   <p>عدّل اسم الصنف أو التكلفة أو سعر البيع. الربح بيتحسب تلقائيًا.</p>
    <input id="bpQuery" type="search" autocomplete="off" aria-label="ابحث بالاسم أو الكود" placeholder="ابحث باسم الصنف أو الكود">
    <div class="bp-actions"><span id="bpCount" aria-live="polite"></span><button id="bpFilter" aria-pressed="false">المعدّلة فقط</button></div></header>
    <div id="bpList"></div>
@@ -2826,32 +2872,35 @@ async function openBatchPricing(){
     const input=(i,title)=>`<label>${title}<input type="number" min="0" step="any" inputmode="decimal" dir="ltr" aria-label="${esc(title+' '+unit+' '+label)}" value="${old[i+1]??''}" placeholder="—" data-index="${i}"></label>`;
     return `<div class="bp-unit"><b>${unit}</b>${input(2*j,'التكلفة')}${input(2*j+1,'سعر البيع')}<div><span>الربح</span><output dir="ltr"></output></div></div>`
    };
-   node.innerHTML=`<div class="bp-name"><strong>${esc(p.name)}</strong>${p.code?'<bdi>'+esc(p.code)+'</bdi>':''}<button type="button" hidden>تراجع</button></div>${units.map(pair).join('')}`;
-   const inputs=[...node.querySelectorAll('input')],undo=node.querySelector('button'),profits=[...node.querySelectorAll('output')];
-   const row={node,label,inputs,search:normal(label),dirty:false,invalid:false};
+   node.innerHTML=`<div class="bp-name"><label for="bpName-${p.id}">اسم المنتج</label>${p.code?'<bdi>'+esc(p.code)+'</bdi>':''}<button type="button" hidden>تراجع</button></div><input id="bpName-${p.id}" type="text" class="bp-title" value="${esc(p.name)}" aria-label="${esc('اسم المنتج '+label)}" autocomplete="off" required>${units.map(pair).join('')}`;
+   const nameField=node.querySelector('.bp-title'),inputs=[...node.querySelectorAll('input[type=number]')],undo=node.querySelector('button'),profits=[...node.querySelectorAll('output')];
+   const row={node,label,nameField,inputs,search:normal(label),dirty:false,invalid:false};
    function read(){
-    const v=old.slice(1);row.invalid=false;
+    const v=old.slice(1),name=nameField.value===p.name?p.name:nameField.value.trim(),rename=name!==p.name;
+    row.nameError=rename&&!normS_(name)?'اكتب اسم المنتج بدل «'+p.name+'».':'';
+    row.invalid=!!row.nameError;nameField.setAttribute('aria-invalid',String(row.invalid));
+    row.search=normal(label+' '+name);
     inputs.forEach((f,i)=>{
      const bad=f.validity.badInput||f.value!==''&&(!Number.isFinite(f.valueAsNumber)||f.valueAsNumber<0)||f.value===''&&(i<2||old[i+1]!=null);
      v[i]=f.value===''?null:f.valueAsNumber;
      f.setAttribute('aria-invalid',String(bad));row.invalid||=bad;
     });
-    row.dirty=row.invalid||v.some((x,i)=>x!==old[i+1]);
+    row.dirty=rename||row.invalid||v.some((x,i)=>x!==old[i+1]);
     node.classList.toggle('touched',row.dirty);undo.hidden=!row.dirty;
-    row.payload={id:p.id,name:p.name,old,prices:v};
+    row.payload={id:p.id,name:p.name,old,prices:v,...(rename?{new_name:name}:{})};
     profits.forEach((out,j)=>{
      const diff=profitAmount(v[j*2+1],v[j*2]);
      out.textContent=displayProfit(diff)||'—';out.classList.toggle('loss',diff<0);
      out.previousElementSibling.textContent=diff<0?'خسارة':'الربح'
     });
-    row.summary=units.flatMap((u,j)=>['التكلفة','البيع'].flatMap((title,t)=>{
+    row.summary=(rename?'الاسم الجديد «'+name+'»\n':'')+units.flatMap((u,j)=>['التكلفة','البيع'].flatMap((title,t)=>{
      const i=2*j+t;
      return old[i+1]===v[i]?[]:[u+' • '+title+' من '+(old[i+1]??'—')+' إلى '+v[i]]
     })).join('، ');
    }
    read();
    node.oninput=()=>{read();msg.textContent='';update(false)};
-   undo.onclick=()=>{inputs.forEach((f,i)=>f.value=old[i+1]??'');read();msg.textContent='';update(true)};
+   undo.onclick=()=>{nameField.value=p.name;inputs.forEach((f,i)=>f.value=old[i+1]??'');read();msg.textContent='';update(true)};
    box.append(node);return row
   });
   const empty=document.createElement('p');empty.textContent='لا توجد أصناف مطابقة';box.append(empty);
@@ -2872,13 +2921,26 @@ async function openBatchPricing(){
   filter.onclick=()=>{only=!only;search.value='';update(true);box.scrollTop=0};
   const prevOverflow=document.body.style.overflow;
   function close(){modal.remove();document.body.style.overflow=prevOverflow;elBy('openPrices')?.focus({preventScroll:true})}
-  q('#bpClose').onclick=async()=>{if(busy||confirmBusy)return;if(!rows.some(r=>r.dirty)||await confirmModal('خروج بدون حفظ تعديلات الأسعار؟'))close()};
+  q('#bpClose').onclick=async()=>{if(busy||confirmBusy)return;if(!rows.some(r=>r.dirty)||await confirmModal('خروج بدون حفظ التعديلات؟'))close()};
   save.onclick=async()=>{
    if(busy||confirmBusy||CURRENT_ROLE!=='admin')return;
-   const edited=rows.filter(r=>r.dirty),invalid=edited.find(r=>r.invalid);
+   const edited=rows.filter(r=>r.dirty),reserved=new Map(data.map(p=>[normS_(p.name),p.id]));
+   for(const r of edited){
+    const {new_name:name,id}=r.payload;
+    if(!r.nameError)r.nameField.setAttribute('aria-invalid','false');
+    if(!name||r.nameError)continue;
+    const k=normS_(name);
+    if(reserved.has(k)&&reserved.get(k)!==id){
+     only=false;search.value='';update(true);r.nameField.setAttribute('aria-invalid','true');
+     msg.textContent='اسم «'+name+'» مكرر. اختار اسم مختلف.';r.nameField.focus();return;
+    }
+    reserved.set(k,id);
+   }
+   const invalid=edited.find(r=>r.invalid);
    if(!edited.length)return;
    if(invalid){
     only=false;search.value='';update(true);
+    if(invalid.nameError){msg.textContent=invalid.nameError;invalid.nameField.focus();return}
     msg.textContent='راجع التكلفة وسعر البيع للصنف «'+invalid.label+'». استخدم صفر لو القيمة صفر.';
     invalid.inputs.find(f=>f.getAttribute('aria-invalid')==='true').focus();return
    }
@@ -2886,19 +2948,16 @@ async function openBatchPricing(){
    const text=edited.map(r=>'• '+r.label+'\n'+r.summary).join('\n');
    busy=true;save.disabled=true;msg.textContent='';
    try{
-    if(!await confirmModal('حفظ أسعار '+changes.length+' صنف؟ الفواتير المسجلة مش هتتغير.\n\n'+text))return;
+    const note=changes.some(c=>c.new_name)?'الاسم الجديد هيظهر في المخزون والفواتير السابقة والمرتجعات وقوائم المنتجات. الكميات وأسعار الفواتير هتفضل زي ما هي.':'أسعار الفواتير المسجّلة مش هتتغير.';
+    if(!await confirmModal('حفظ تعديلات '+changes.length+' صنف؟ '+note+'\n\n'+text))return;
     showL();
     const res=await sb.rpc('alaa_batch_prices',{changes});
     if(res.error)throw res.error;
-    if(res.data!==changes.length)throw Error('تعذّر تأكيد الحفظ. راجع الأسعار قبل إعادة المحاولة.');
-    for(const {name,prices:[cost,price,cartCost,cart]} of changes){
-     if(db.productMap[name])Object.assign(db.productMap[name],{price,cost,cart,cartCost,margin:profitAmount(price,cost),cartMargin:profitAmount(cart,cartCost)})
-    }
-    if(changes.some(c=>c.name===elBy('pp-prod').value))loadProductPricing();
-    if(changes.some(c=>c.name===elBy('pli-prod').value))onListProdChange();
-    markAnalyticsDirty();close();
-    toast('تم تحديث أسعار '+changes.length+' صنف')
-   }catch(e){msg.textContent=e.message||'راجع الأسعار قبل إعادة المحاولة.'}
+    if(res.data!==changes.length)throw Error('تعذّر تأكيد الحفظ. راجع البيانات قبل إعادة المحاولة.');
+    close();
+    try{applyProductEdits(changes,data)}catch{toast('تم الحفظ. حدّث الصفحة لعرض الأسماء والأسعار الجديدة.',true);return}
+    toast('تم تحديث '+changes.length+' صنف')
+   }catch(e){msg.textContent=e.message||'راجع البيانات قبل إعادة المحاولة.'}
    finally{busy=false;save.disabled=false;hideL()}
   };
   elBy('toast').style.display='none';document.body.style.overflow='hidden';document.body.appendChild(modal);update(true);
@@ -3386,7 +3445,7 @@ box.innerHTML = rows.length ? `
 <div style="overflow-x:auto;"><table><thead><tr><th>الكود</th><th>المنتج</th><th>السعر (قابل للتعديل)</th><th>العدد</th><th>ربح الوحدة</th><th></th></tr></thead>
 <tbody>${rows.map(r => `
 <tr>
-<td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td>${esc(r.product_name)}</td>
+<td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td data-product-label>${esc(r.product_name)}</td>
 <td><input type="number" step="any" min="0" id="plp-${r.id}" data-name="${esc(r.product_name)}" data-row="${r.id}" oninput="listRowProfit(this)" value="${num_(r.price)}" style="width:90px; margin:0; padding:5px;"></td>
 <td>${num_(r.qty)}</td><td dir="ltr" id="profit-list-${r.id}">${displayProfit(profitAmount(r.price,db.productMap[r.product_name]?.cost))||'—'}</td>
 <td><div class="btn-group" style="margin:0; flex-wrap:nowrap;"><button style="width:auto; margin:0; padding:5px 10px; font-size:11px;" onclick="updateListItemPrice(${r.id})">💾 سعر</button><button class="btn-danger" style="width:auto; margin:0; padding:5px 10px; font-size:11px;" data-kind="listItem" data-target="${r.id}" onclick="deleteProductListItem(${r.id})">🗑️</button></div></td>
@@ -3724,7 +3783,7 @@ document.getElementById('cret-results').innerHTML = rows.length ? rows.map(r => 
 <td>${new Date(r.created_at).toLocaleString('ar-EG')}</td>
 <td>${esc(r.client_name)}</td>
 <td>${esc(r.warehouse_name) || '<span style="color:var(--muted)">غير مسجل</span>'}</td>
-<td>${esc(r.product_name)}</td>
+<td data-product-label>${esc(r.product_name)}</td>
 <td>${num_(r.qty)}</td>
 <td>${esc(r.note) || '-'}</td>
 <td>${r.group_id ? `<button class="btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:11px;" data-kind="customerReturn" data-target="${esc(r.group_id)}" onclick="oneSelected(this)">حذف وعكس الحركة</button>` : '-'}</td>
@@ -3733,8 +3792,8 @@ document.getElementById('cret-results').innerHTML = rows.length ? rows.map(r => 
 const byProduct = {};
 rows.forEach(r => { byProduct[r.product_name] = (byProduct[r.product_name] || 0) + num_(r.qty); });
 const sorted = Object.entries(byProduct).sort((a, b) => b[1] - a[1]);
-document.getElementById('cret-top').innerHTML = sorted.slice(0, 5).map((e, i) => `<tr><td>${i+1}</td><td>${esc(e[0])}</td><td>${e[1]}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center">-</td></tr>';
-document.getElementById('cret-bottom').innerHTML = sorted.slice(-5).reverse().map((e, i) => `<tr><td>${i+1}</td><td>${esc(e[0])}</td><td>${e[1]}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center">-</td></tr>';
+document.getElementById('cret-top').innerHTML = sorted.slice(0, 5).map((e, i) => `<tr><td>${i+1}</td><td data-product-label>${esc(e[0])}</td><td>${e[1]}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center">-</td></tr>';
+document.getElementById('cret-bottom').innerHTML = sorted.slice(-5).reverse().map((e, i) => `<tr><td>${i+1}</td><td data-product-label>${esc(e[0])}</td><td>${e[1]}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center">-</td></tr>';
 hideL();
 } catch (e) { errH(e); }
 }
@@ -3804,12 +3863,12 @@ const cDelta = num_(r.carton_delta), pDelta = num_(r.piece_delta);
 return `
 <tr>
 <td style="white-space:nowrap; font-size:12px;">${new Date(r.created_at).toLocaleString('ar-EG')}</td>
-<td><b style="color:var(--accent2);">${esc(r.product_name)}</b></td>
+<td><b data-product-label style="color:var(--accent2);">${esc(r.product_name)}</b></td>
 <td style="text-align:center; color:var(--success);">+${cDelta}ك / +${pDelta}ق</td>
 <td style="font-size:12px;">${esc(r.warehouse_name)}</td>
 <td style="text-align:center;">
 <button class="btn-danger" style="width:auto; margin:0; padding:6px 8px; font-size:11px; white-space:nowrap;"
-data-kind="${legacy?'supplyRecord':'supply'}" data-target="${r.id}" onclick="deleteSupplyRecord(${r.id}, '${escAttr(r.product_name)}', '${escAttr(r.warehouse_name)}')">🗑️ حذف</button>
+data-kind="${legacy?'supplyRecord':'supply'}" data-target="${r.id}" onclick="deleteSupplyRecord(${r.id}, this.closest('tr').querySelector('[data-product-label]').textContent, '${escAttr(r.warehouse_name)}')">🗑️ حذف</button>
 </td>
 </tr>
 `;
@@ -3823,7 +3882,7 @@ const sorted = Object.entries(byProduct).sort((a, b) => b[1] - a[1]);
 document.getElementById('sup-top-products').innerHTML = sorted.length ? sorted.map((e, i) => `
 <tr>
 <td style="text-align:center;">${i+1}</td>
-<td>${esc(e[0])}</td>
+<td data-product-label>${esc(e[0])}</td>
 <td style="text-align:center; color:var(--success);">${e[1]}</td>
 </tr>
 `).join('') : '<tr><td colspan="3" style="text-align:center;">-</td></tr>';
@@ -3955,7 +4014,7 @@ cretSelectedInvoiceInfo = invoice;
 document.getElementById('cret-products-list').innerHTML = items.map((item, i) => `
 <div class="cret-product-row">
 <div class="prod-info">
-<b>${esc(item.product_name)}</b>
+<b data-product-label>${esc(item.product_name)}</b>
 <small>بالفاتورة: ${num_(item.carton)} كرتونة / ${num_(item.piece)} قطعة — السعر: ${num_(item.price).toFixed(2)} ج.م</small>
 </div>
 <div>
@@ -4691,6 +4750,9 @@ input.calc-profit[data-loss=yes],td[data-loss=yes]{background:#ffeded!important;
 #priceBatch .bp-unit b{font-size:13px;color:#634616;margin-bottom:11px}
 #priceBatch .bp-unit label,#priceBatch .bp-unit span{color:#1e5774;font-size:13px;font-weight:bold}
 #priceBatch input[type=number],#priceBatch output{display:block;width:100%;min-width:0;margin-top:3px;height:42px;line-height:40px;font-size:16px;text-align:center;padding:0 4px;border-radius:8px;overflow:auto}
+#priceBatch .bp-name label{font-size:13px;color:#08685f;font-weight:bold;margin:0}
+#priceBatch .bp-name{min-height:32px}
+#priceBatch .bp-title{font-size:16px;font-weight:600;color:#153555;margin:4px 0 0;padding:8px 10px;min-width:0;width:100%;border-radius:8px}
 #priceBatch input[aria-invalid=true]{border:2px solid #af302c}
 #priceBatch output{font-weight:bold;background:#e2f6ed;color:#096350}
 #priceBatch output.loss{color:#99201a;background:#ffebe7}
