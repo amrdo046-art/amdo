@@ -178,7 +178,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>قطعة</label><input type="number" id="inv-p" value="0" min="0"></div>
 <div><label>حد التنبيه</label><input type="number" id="inv-m" placeholder="بدون تغيير" min="0" step="1" inputmode="numeric"></div>
 </div>
-<button id="openPrices" type="button" onclick="openBatchPricing()">تعديل أسماء وأسعار عدة أصناف</button>
+<button id="openPrices" type="button" onclick="openBatchPricing()">تعديل المنتجات</button>
 <button type="button" class="btn-ghost" onclick="review96()">مراجعة تكاليف الفواتير الناقصة</button>
 <button onclick="submitInv()" style="margin-top:15px; width:100%;">📤 حفظ التوريد</button>
 <div id="last-inv-addition-container" style="margin-top: 15px;"></div>
@@ -902,7 +902,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.6 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.7 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1175,7 +1175,7 @@ function populateProductCodesDatalist() {
 const dl = document.getElementById('prod-codes-datalist');
 if (!dl) return;
 dl.innerHTML = Object.keys(db.productMap).filter(n => db.productMap[n].code)
-.map(n => `<option value="${escAttr(db.productMap[n].code)}">${esc(n)}</option>`).join('');
+.map(n => `<option value="${esc(db.productMap[n].code)}">${esc(n)}</option>`).join('');
 /* ✅ داتاليست منفصلة للبحث بالاسم (مش بالكود) عشان حقل "المنتج" في بحث التوريدات يفلتر صح */
 const dlNames = document.getElementById('prod-names-datalist');
 if (dlNames) {
@@ -1302,14 +1302,16 @@ await refreshDataOnly({ static: true, analytics: true });
 } catch (e) { errH(e); }
 }
 /* ===== بحث المنتجات بالاسم أو الكود (الاتنين مع بعض) ===== */
+function digits97(v){return str_(v).replace(/[٠-٩۰-۹]/g,ch=>String(ch.charCodeAt(0)&15))}
+function codeKey97(v){return digits97(v).toLowerCase()}
 function normS_(v) { return normalizeArabicName(v); }
-function productSearchText_(n) { const c = (db.productMap[n] || {}).code || ''; return normS_(n + ' ' + c); }
+function productSearchText_(n) { const c = (db.productMap[n] || {}).code || ''; return normS_(digits97(n + ' ' + c)); }
 function filterProductSelect(selId, q, opts) {
 opts = opts || {};
 const sel = document.getElementById(selId);
 if (!sel) return null;
 const cur = sel.value;
-const nq = normS_(q);
+const nq = normS_(digits97(q));
 let list = db.products || [];
 if (nq) {
 const terms = nq.split(' ');
@@ -1320,9 +1322,11 @@ if (nq && sel.options.length) {
 sel.options[0].textContent = list.length ? (list.length > 1 ? `اختر (${list.length} نتيجة)` : 'اختر') : 'لا توجد نتائج';
 }
 let picked = null;
-if (cur && list.includes(cur)) { sel.value = cur; }
+const codeMatch=nq&&list.find(n=>codeKey97(db.productMap[n]?.code)===codeKey97(q));
+if (codeMatch&&codeMatch!==cur) { picked=codeMatch;sel.value=picked; }
+else if (cur && list.includes(cur)) { sel.value = cur; }
 else if (nq) {
-const exact = list.find(n => normS_((db.productMap[n] || {}).code || '') === nq || normS_(n) === nq);
+const exact = list.find(n => normS_(digits97(n)) === nq);
 picked = exact || (list.length === 1 ? list[0] : null);
 if (picked) sel.value = picked;
 }
@@ -1350,11 +1354,11 @@ for (const x of all) { if (normS_(x) === n) return x; }
 return null;
 }
 function findDupCode_(code, exceptName) {
-const c = str_(code).toLowerCase();
+const c = codeKey97(code);
 if (!c) return null;
 for (const nm of Object.keys(db.productMap || {})) {
 if (exceptName && nm === exceptName) continue;
-if (str_(db.productMap[nm].code).toLowerCase() === c) return nm;
+if (codeKey97(db.productMap[nm].code) === c) return nm;
 }
 return null;
 }
@@ -2837,9 +2841,9 @@ function applyProductEdits(changes,products){
  const names=new Map(changes.filter(c=>c.new_name).map(c=>[c.name,c.new_name]));
  const renamed=n=>names.get(n)??n;
  const source=new Map(products.map(p=>[p.id,p]));
- for(const {id,name,prices:[cost,price,cartCost,cart]} of changes){
+ for(const {id,name,new_code,prices:[cost,price,cartCost,cart]} of changes){
   const p=source.get(id),target=renamed(name);
-  db.productMap[target]={unit:p.sale_mode,code:p.code||'',price,cost,cart,cartCost,margin:profitAmount(price,cost),cartMargin:profitAmount(cart,cartCost)};
+  db.productMap[target]={unit:p.sale_mode,code:new_code===undefined?(p.code||''):(new_code||''),price,cost,cart,cartCost,margin:profitAmount(price,cost),cartMargin:profitAmount(cart,cartCost)};
   if(name!==target){
    delete db.productMap[name];
    const unit=safeStorage.getItem(unitKey(name));
@@ -2847,13 +2851,15 @@ function applyProductEdits(changes,products){
    safeStorage.removeItem(unitKey(name));
   }
  }
- if(names.size){
+ const recoded=new Set(changes.filter(c=>c.new_code!==undefined).map(c=>renamed(c.name)));
+ if(names.size||recoded.size){
   db.products=[...new Set([...db.products.map(renamed),...Object.keys(db.productMap)])].sort((a,b)=>a.localeCompare(b,'ar'));
   const options=buildProductOptions(db.products,true);
   document.querySelectorAll('.pr-sel,#inv-prod,#stk-prod,#ret-prod,#pt-product,#pp-prod,#pli-prod,#del-pr-select').forEach(sel=>{
    const value=renamed(sel.value);
    sel.innerHTML=sel.id==='del-pr-select'?buildProductOptions(db.products,false):options;
    if(value)sel.value=value;
+   if(recoded.has(value)&&sel.classList.contains('pr-sel'))elBy('code-'+sel.id.slice(3)).value=db.productMap[value].code;
    const search=sel.previousElementSibling;
    if(search?.classList.contains('psearch'))search.value='';
   });
@@ -2922,15 +2928,15 @@ async function openBatchPricing(){
   if(CURRENT_ROLE!=='admin'||!data.length)return toast('لا توجد منتجات للتعديل',true);
   const modal=document.createElement('div');modal.className='x-ov';modal.id='priceBatch';
   modal.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="bpTitle">
-   <header><h3 id="bpTitle">تعديل أسماء وأسعار عدة أصناف</h3>
-   <p>عدّل اسم الصنف أو التكلفة أو سعر البيع. الربح بيتحسب تلقائيًا.</p>
+   <header><h3 id="bpTitle">تعديل المنتجات</h3>
+   <p>عدّل الاسم والكود والأسعار. الربح بيتحسب تلقائيًا.</p>
    <input id="bpQuery" type="search" autocomplete="off" aria-label="ابحث بالاسم أو الكود" placeholder="ابحث باسم الصنف أو الكود">
    <div class="bp-actions"><span id="bpCount" aria-live="polite"></span><button id="bpFilter" aria-pressed="false">المعدّلة فقط</button></div></header>
    <div id="bpList"></div>
    <footer><p role="alert" id="bpError"></p><div class="bp-actions"><button id="bpSave" disabled>حفظ التعديلات</button><button id="bpClose">إلغاء</button></div></footer>
   </section>`;
   const q=s=>modal.querySelector(s),box=q('#bpList'),save=q('#bpSave'),filter=q('#bpFilter'),search=q('#bpQuery'),msg=q('#bpError');
-  const normal=v=>normS_(v).replace(/[٠-٩۰-۹]/g,ch=>String(ch.charCodeAt(0)&15));
+  const normal=v=>normS_(digits97(v));
   let busy=false,only=false;
   const n=x=>x==null?null:Number(x);
   const rows=data.map(p=>{
@@ -2941,37 +2947,42 @@ async function openBatchPricing(){
     const input=(i,title)=>`<label>${title}<input type="number" min="0" step="any" inputmode="decimal" dir="ltr" aria-label="${esc(title+' '+unit+' '+label)}" value="${old[i+1]??''}" placeholder="—" data-index="${i}"></label>`;
     return `<div class="bp-unit"><b>${unit}</b>${input(2*j,'التكلفة')}${input(2*j+1,'سعر البيع')}<div><span>الربح</span><output dir="ltr"></output></div></div>`
    };
-   node.innerHTML=`<div class="bp-name"><label for="bpName-${p.id}">اسم المنتج</label>${p.code?'<bdi>'+esc(p.code)+'</bdi>':''}<button type="button" hidden>تراجع</button></div><input id="bpName-${p.id}" type="text" class="bp-title" value="${esc(p.name)}" aria-label="${esc('اسم المنتج '+label)}" autocomplete="off" required>${units.map(pair).join('')}`;
+   node.innerHTML=`<div class="bp-name">
+    <label>اسم المنتج<input id="bpName-${p.id}" type="text" class="bp-title" value="${esc(p.name)}" aria-label="${esc('اسم المنتج '+label)}" autocomplete="off" required></label>
+    <label>الكود<input id="bpCode-${p.id}" class="bp-code" type="text" dir="ltr" value="${esc(p.code)}" aria-label="${esc('كود المنتج '+label)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="اختياري"></label>
+    </div>${units.map(pair).join('')}<button class="bp-reset" type="button" hidden>تراجع</button>`;
    const note=document.createElement('small');note.style.color='var(--danger)';node.append(note);
-   const nameField=node.querySelector('.bp-title'),inputs=[...node.querySelectorAll('input[type=number]')],undo=node.querySelector('button'),profits=[...node.querySelectorAll('output')];
-   const row={node,label,nameField,inputs,search:normal(label),dirty:false,invalid:false};
+   const nameField=node.querySelector('.bp-title'),codeField=node.querySelector('.bp-code'),inputs=[...node.querySelectorAll('input[type=number]')],undo=node.querySelector('button'),profits=[...node.querySelectorAll('output')];
+   const row={node,label,nameField,codeField,inputs,search:normal(label),dirty:false,invalid:false};
    function read(){
     const v=old.slice(1),name=nameField.value===p.name?p.name:nameField.value.trim(),rename=name!==p.name;
     row.nameError=rename&&!normS_(name)?'اكتب اسم المنتج بدل «'+p.name+'».':'';
     row.invalid=!!row.nameError;nameField.setAttribute('aria-invalid',String(row.invalid));
-    row.search=normal(label+' '+name);
+    const code=codeField.value.trim(),recode=code!==str_(p.code);
+    codeField.setAttribute('aria-invalid','false');
+    row.search=normal(label+' '+name+' '+code);
     inputs.forEach((f,i)=>{
      const bad=f.validity.badInput||f.value!==''&&(!money96(f.valueAsNumber))||f.value===''&&(i<2||old[i+1]!=null);
      v[i]=f.value===''?null:f.valueAsNumber;
      f.setAttribute('aria-invalid',String(bad));row.invalid||=bad;
     });
     note.textContent=[v[0]>0&&v[1]>v[0]*5?'راجع سعر البيع، يتجاوز خمسة أمثال التكلفة':'',mode==='both'&&(v[2]==null||v[3]==null)?'أكمل سعر الكرتونة وتكلفتها قبل بيعها':''].filter(Boolean).join(' • ');
-    row.dirty=rename||row.invalid||v.some((x,i)=>x!==old[i+1]);
+    row.dirty=rename||recode||row.invalid||v.some((x,i)=>x!==old[i+1]);
     node.classList.toggle('touched',row.dirty);undo.hidden=!row.dirty;
-    row.payload={id:p.id,name:p.name,old,prices:v,...(rename?{new_name:name}:{})};
+    row.payload={id:p.id,name:p.name,old,old_code:p.code??null,prices:v,...(recode?{new_code:code||null}:{}),...(rename?{new_name:name}:{})};
     profits.forEach((out,j)=>{
      const diff=profitAmount(v[j*2+1],v[j*2]);
      out.textContent=displayProfit(diff)||'—';out.classList.toggle('loss',diff<0);
      out.previousElementSibling.textContent=diff<0?'خسارة':'الربح'
     });
-    row.summary=(rename?'الاسم الجديد «'+name+'»\n':'')+units.flatMap((u,j)=>['التكلفة','البيع'].flatMap((title,t)=>{
+    row.summary=(rename?'الاسم الجديد «'+name+'»\n':'')+(recode?'الكود من «'+(p.code||'بدون كود')+'» إلى «'+(code||'بدون كود')+'»\n':'')+units.flatMap((u,j)=>['التكلفة','البيع'].flatMap((title,t)=>{
      const i=2*j+t;
      return old[i+1]===v[i]?[]:[u+' • '+title+' من '+(old[i+1]??'—')+' إلى '+v[i]]
     })).join('، ');
    }
    read();
    node.oninput=()=>{read();msg.textContent='';update(false)};
-   undo.onclick=()=>{nameField.value=p.name;inputs.forEach((f,i)=>f.value=old[i+1]??'');read();msg.textContent='';update(true)};
+   undo.onclick=()=>{nameField.value=p.name;codeField.value=p.code??"";inputs.forEach((f,i)=>f.value=old[i+1]??'');read();msg.textContent='';update(true)};
    box.append(node);return row
   });
   const empty=document.createElement('p');empty.textContent='لا توجد أصناف مطابقة';box.append(empty);
@@ -2996,8 +3007,18 @@ async function openBatchPricing(){
   save.onclick=async()=>{
    if(busy||confirmBusy||CURRENT_ROLE!=='admin')return;
    const edited=rows.filter(r=>r.dirty),reserved=new Map(data.map(p=>[normS_(p.name),p.id]));
+   const codes=new Map(data.filter(p=>str_(p.code)).map(p=>[codeKey97(p.code),p.id]));
    for(const r of edited){
-    const {new_name:name,id}=r.payload;
+    const {new_name:name,new_code:code,id}=r.payload;
+    r.codeField.setAttribute('aria-invalid','false');
+    if(code){
+     const key=codeKey97(code);
+     if(codes.has(key)&&codes.get(key)!==id){
+      only=false;search.value='';update(true);r.codeField.setAttribute('aria-invalid','true');
+      msg.textContent='الكود «'+code+'» مكرر. اختار كود مختلف.';r.codeField.focus();return;
+     }
+     codes.set(key,id)
+    }
     if(!r.nameError)r.nameField.setAttribute('aria-invalid','false');
     if(!name||r.nameError)continue;
     const k=normS_(name);
@@ -3026,9 +3047,9 @@ async function openBatchPricing(){
     if(res.error)throw res.error;
     if(res.data!==changes.length)throw Error('تعذّر تأكيد الحفظ. راجع البيانات قبل إعادة المحاولة.');
     close();
-    try{applyProductEdits(changes,data)}catch{toast('تم الحفظ. حدّث الصفحة لعرض الأسماء والأسعار الجديدة.',true);return}
+    try{applyProductEdits(changes,data)}catch{toast('تم الحفظ. حدّث الصفحة لعرض التعديلات.',true);return}
     toast('تم تحديث '+changes.length+' صنف')
-   }catch(e){msg.textContent=e.message||'راجع البيانات قبل إعادة المحاولة.'}
+   }catch(e){msg.textContent=e.code==='23505'?'الاسم أو الكود مستخدم بالفعل. راجع التعديلات.':e.message||'راجع البيانات قبل إعادة المحاولة.'}
    finally{busy=false;save.disabled=false;hideL()}
   };
   elBy('toast').style.display='none';document.body.style.overflow='hidden';document.body.appendChild(modal);update(true);
@@ -4805,10 +4826,10 @@ input.calc-profit[data-loss=yes],td[data-loss=yes]{background:#ffeded!important;
 #priceBatch header,#priceBatch footer{padding:14px 18px;flex-shrink:0}
 #priceBatch h3{font-size:19px;color:#085e57;margin:0}
 #priceBatch p{font-size:13px;color:#435e75;line-height:1.6;margin-top:3px}
-#priceBatch .bp-actions,#priceBatch .bp-name{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#priceBatch .bp-actions{display:flex;gap:10px;align-items:center;justify-content:space-between}
 #priceBatch button{margin:0;min-height:40px;padding:7px 12px}
-#priceBatch #bpClose,#priceBatch #bpFilter,#priceBatch .bp-name button{width:auto;color:#175c73;background:#f1f7fb;border:1px solid #ccdee9}
-#priceBatch #bpFilter,#priceBatch .bp-name button{font-size:13px;min-height:32px;padding:3px 10px}
+#priceBatch #bpClose,#priceBatch #bpFilter,#priceBatch .bp-reset{width:auto;color:#175c73;background:#f1f7fb;border:1px solid #ccdee9}
+#priceBatch #bpFilter,#priceBatch .bp-reset{font-size:13px;min-height:32px;padding:3px 10px}
 #priceBatch #bpFilter[aria-pressed=true]{color:white;background:#08685f}
 #priceBatch #bpCount{font-size:13px;font-weight:bold;color:#315778}
 #priceBatch #bpQuery{margin:10px 0;padding:9px 12px}
@@ -4816,16 +4837,17 @@ input.calc-profit[data-loss=yes],td[data-loss=yes]{background:#ffeded!important;
 #priceBatch [hidden]{display:none!important}
 #priceBatch article{padding:12px 14px;margin-top:10px;border-radius:10px;border:1px solid #d5e2eb;background:white}
 #priceBatch article.touched{border-color:#148575;box-shadow:inset -3px 0 #148575}
-#priceBatch .bp-name{justify-content:flex-start;overflow-wrap:anywhere;line-height:1.55;font-size:15px}
-#priceBatch .bp-name bdi{font-size:13px;background:#eaf2f9;border-radius:6px;color:#204868;padding:3px 7px}
-#priceBatch .bp-name button{margin-right:auto}
+#priceBatch .bp-name{display:grid;grid-template-columns:minmax(0,2fr) minmax(90px,1fr);gap:9px}
+#priceBatch .bp-reset{display:block;margin:8px auto 0 0}
+#priceBatch article small:not(:empty){display:block;margin-top:6px}
 #priceBatch .bp-unit{display:grid;grid-template-columns:64px repeat(3,minmax(0,1fr));align-items:end;gap:10px;margin-top:8px}
 #priceBatch .bp-unit b{font-size:13px;color:#634616;margin-bottom:11px}
 #priceBatch .bp-unit label,#priceBatch .bp-unit span{color:#1e5774;font-size:13px;font-weight:bold}
 #priceBatch input[type=number],#priceBatch output{display:block;width:100%;min-width:0;margin-top:3px;height:42px;line-height:40px;font-size:16px;text-align:center;padding:0 4px;border-radius:8px;overflow:auto}
 #priceBatch .bp-name label{font-size:13px;color:#08685f;font-weight:bold;margin:0}
-#priceBatch .bp-name{min-height:32px}
-#priceBatch .bp-title{font-size:16px;font-weight:600;color:#153555;margin:4px 0 0;padding:8px 10px;min-width:0;width:100%;border-radius:8px}
+#priceBatch .bp-name label{min-width:0}
+#priceBatch .bp-code{text-align:left;font-variant-numeric:tabular-nums}
+#priceBatch .bp-title,#priceBatch .bp-code{font-size:16px;font-weight:600;color:#153555;margin:4px 0 0;padding:8px 10px;min-width:0;width:100%;border-radius:8px}
 #priceBatch input[aria-invalid=true]{border:2px solid #af302c}
 #priceBatch output{font-weight:bold;background:#e2f6ed;color:#096350}
 #priceBatch output.loss{color:#99201a;background:#ffebe7}
