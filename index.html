@@ -151,7 +151,11 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 </div>
 <div id="s-subtotal-note" style="text-align:left; color:var(--muted); font-size:12px; margin-top:4px;"></div>
 <button id="s-submit-invoice" onclick="submitSales()">📤 ترحيل الفاتورة</button>
-<div id="last-invoice-actions" style="display:none; margin-top:15px; border-top:1px solid var(--border); padding-top:15px;"></div>
+<div id="last-invoice-actions" style="display:none; margin-top:15px; border-top:1px solid var(--border); padding-top:15px;">
+<div id="last-invoice-summary" style="color:var(--muted);font-size:13px;margin-bottom:8px" role="status"></div>
+<button id="last-invoice-print80" type="button" data-ble99 onclick="printLastInvoice80()" style="background:#08685f;color:white;min-height:48px">🖨️ طباعة الفاتورة 80 مم</button>
+<div id="last-invoice-options"></div>
+</div>
 </div>
 <div class="card" id="admin-sales-search">
 <h3 style="color:var(--accent)"> الاستعلام عن المبيعات وإدارة الفواتير</h3>
@@ -904,7 +908,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.12 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.13 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1474,6 +1478,7 @@ if (client.phone && !phoneEl.value) phoneEl.value = phoneDigits(client.phone);
 }
 /* ✅ التعديل 1: تمرير المصفوفات كـ JSON.stringify لحل مشكلة overload */
 const runningActions=new Set();
+let saleResetBlocked913=false;
 async function singleWrite(name,fn){
  if(runningActions.has(name))return;
  runningActions.add(name);
@@ -1481,8 +1486,10 @@ async function singleWrite(name,fn){
 }
 async function submitSales(){
  return singleWrite('sale',async()=>{
-  const b=elBy('s-submit-invoice');b.disabled=true;
-  try{return await commitSale()}finally{b.disabled=false}
+  const b=elBy('s-submit-invoice');
+  if(saleResetBlocked913)return toast('الفاتورة السابقة محفوظة. حدّث الصفحة قبل ترحيل فاتورة جديدة لتجنب التكرار.',true);
+  b.disabled=true;
+  try{return await commitSale()}finally{b.disabled=saleResetBlocked913}
  })
 }
 async function commitSale() {
@@ -1558,13 +1565,23 @@ if (error) {
 hideL();
 throw new Error(error.message || "فشل تنفيذ عملية البيع");
 }
-saveStoredAgent(agent);
-toast("تم البيع بنجاح");
+// The RPC succeeded. Expose printing before clearing the draft or starting any read.
 lastSubmittedInvoiceGroup = {invoiceGroup:groupId,
 timestamp: desiredISO || new Date().toISOString(), client, warehouse, gov, phone, agent,
 totalInvoice: invoiceTotalAfterDiscount, paid, invoiceDebt: Math.max(0, invoiceTotalAfterDiscount - paid), discount,
 items: items.map(it => ({ product: it.product, carton: it.carton, piece: it.piece, price: it.price }))
 };
+const savedGroup913=lastSubmittedInvoiceGroup;
+lastReceiptQuick98={group:savedGroup913,until:Date.now()+30000,extra:null,fresh:null};
+const printBox913=elBy('last-invoice-actions');
+printBox913.style.display='block';
+// Keep the static action available even if secondary rendering or resetting the form fails.
+try{renderLastInvoiceActions()}catch(e){console.error('receipt actions',e)}
+hideL();
+try{toast("تم البيع بنجاح");saveStoredAgent(agent)}catch(e){console.error('receipt notification',e)}
+const wasEdit = !!pendingEditSaleIds;
+pendingEditSaleIds = null;
+try{
 document.getElementById('products-container').innerHTML = '';draftCount();
 rCnt = 0;addProductRow();
 document.getElementById('s-client').value = '';elBy('s-phone').value='';elBy('s-gov').value='';
@@ -1573,10 +1590,15 @@ document.getElementById('s-discount').value = '0';
 document.getElementById('s-invoice-date').value = nowLocalInputValue();
 hideClientWarning();
 calcTotals();
-const wasEdit = !!pendingEditSaleIds;
-pendingEditSaleIds = null;elBy("editNotice").hidden=true;
-startQuickReceipt98(lastSubmittedInvoiceGroup);
-renderLastInvoiceActions();hideL();
+elBy("editNotice").hidden=true;
+}catch(e){
+ saleResetBlocked913=true;
+ console.error('saved sale: draft reset failed',e);
+ toast('تم حفظ الفاتورة. الطباعة متاحة؛ حدّث الصفحة قبل تسجيل فاتورة جديدة.',true);
+}
+try{printBox913.scrollIntoView({block:'nearest',behavior:'instant'})}catch{}
+// Account totals are best-effort; they must not remove or recreate the primary action.
+try{startQuickReceipt98(savedGroup913)}catch(e){console.error('receipt refresh',e)}
 await refreshDataOnly({ clients: wasEdit ? true : client, stock: wasEdit || touchesMain(warehouse), analytics: true, quiet: true });
 
 /* ✅ تحديث جدول عرض الفواتير المفتوح حاليًا (لو موجود) عشان تظهر التعديلات فورًا بدل ما يفضل البحث القديم ظاهر */
@@ -1594,7 +1616,7 @@ function startQuickReceipt98(g){
   if(lastReceiptQuick98!==q||lastSubmittedInvoiceGroup!==g)return;
   q.extra=extra;q.fresh=copy;
   Object.assign(g,copy);
-  renderLastInvoiceActions();
+  updateLastInvoiceSummary913(g);
  }).catch(()=>{ /* keep saved invoice amounts, never substitute stale account balances */ });
 }
 function receipt80Markup98(g,extra){
@@ -2046,16 +2068,23 @@ if(typeof navigator!=='undefined')restorePrinter99();
 
 function printLastInvoice80(){return printReceiptSmart99(lastSubmittedInvoiceGroup,true)}
 
+function updateLastInvoiceSummary913(g){
+ const label=document.getElementById('last-invoice-summary');
+ if(label)label.textContent=g?'آخر فاتورة لـ '+g.client+' — الإجمالي '+num_(g.totalInvoice).toFixed(2)+' ج.م، المديونية '+num_(g.invoiceDebt).toFixed(2)+' ج.م':'';
+}
 function renderLastInvoiceActions() {
 const box = document.getElementById('last-invoice-actions');
 const g = lastSubmittedInvoiceGroup;
-if (!g) { box.style.display = 'none'; return; }
+if (!box)return;
+if (!g) { box.style.display = 'none';updateLastInvoiceSummary913(null);return; }
 box.style.display = 'block';
-box.innerHTML = `
-<div style="color:var(--muted); font-size:13px; margin-bottom:8px;">آخر فاتورة لـ <b style="color:var(--accent2)">${esc(g.client)}</b> — الإجمالي ${g.totalInvoice.toFixed(2)} ج.م، المديونية ${g.invoiceDebt.toFixed(2)} ج.م</div>
-<div class="btn-group">
-<button type="button" class="btn-ghost" data-ble99 onclick="printLastInvoice80()" ${bleBusy99?'disabled':''} style="background:#08685f;color:white">🖨️ طباعة 80 مم</button>
- ${android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><div id="ble99-status" style="font-size:12px" role="status">اختر طابعة BLE أول مرة فقط إذا طلب المتصفح. لا يلزم اختبار.</div><details style="font-size:12px;width:100%"><summary>إعدادات الطابعة (اختياري)</summary><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><button type="button" class="btn-ghost" onclick="printReceipt80(lastSubmittedInvoiceGroup,true)">طباعة من الجهاز</button><label>ترميز النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('auto')">تلقائي (موصى به)</button><button type="button" class="btn-ghost" data-ble99 onclick="chooseTextMode99()">نص مباشر دون اختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص (اختياري)</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">اعتماد الاختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div></details>` : ''}
+const primary=document.getElementById('last-invoice-print80');
+if(primary)primary.disabled=bleBusy99;
+updateLastInvoiceSummary913(g);
+const options=document.getElementById('last-invoice-options');
+if(!options)return;
+options.innerHTML = `<div class="btn-group">
+ ${android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><button type="button" class="btn-ghost" onclick="printReceipt80(lastSubmittedInvoiceGroup,true)">طباعة من الجهاز</button><div id="ble99-status" style="font-size:12px" role="status">اختر طابعة BLE أول مرة فقط إذا طلب المتصفح. لا يلزم اختبار.</div><details style="font-size:12px;width:100%"><summary>إعدادات الطابعة (اختياري)</summary><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><label>ترميز النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('auto')">تلقائي (موصى به)</button><button type="button" class="btn-ghost" data-ble99 onclick="chooseTextMode99()">نص مباشر دون اختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص (اختياري)</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">اعتماد الاختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div></details>` : ''}
 <button type="button" class="btn-ghost" onclick="printLastInvoice()">🖨️ طباعة A4</button>
 <button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF / مقاسات</button>
 <button style="background:#25D366; color:#fff; width:auto; margin:0; padding:8px 14px;" onclick="sendInvoiceWhatsapp(lastSubmittedInvoiceGroup)">📲 واتساب</button>
