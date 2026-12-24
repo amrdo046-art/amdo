@@ -2153,14 +2153,18 @@ async function printSerial99(g,useNew){
   else{fresh={...g,items:g.items.map(x=>({...x}))};extra=await deadline914(readReceipt96(fresh),12000,'receipt')}
   const bytes=joinPrintPackets99(receiptRaster99(fresh,extra,576,false));
   step914('جاري الاتصال بالطابعة…');
-  if(!port.writable)await deadline914(port.open({baudRate:9600}),12000,'connect');
+  // A fresh link for every invoice. If the printer is still releasing the last one, try again.
+  for(let t=1;;t++){
+   try{await deadline914(port.open({baudRate:9600}),10000,'connect');break}
+   catch(err){try{await port.close()}catch{}if(t>=3)throw err;await new Promise(r=>setTimeout(r,1500))}
+  }
   writer=port.writable.getWriter();started=true;
   // Paced: about 8 KB per second, so a small portable printer does not drop bytes.
   for(let i=0;i<bytes.length;i+=256){await deadline914(writer.write(bytes.subarray(i,i+256)),15000,'write');await new Promise(r=>setTimeout(r,30))}
-  writer.releaseLock();writer=null;
+  await deadline914(writer.close(),15000,'write');writer.releaseLock();writer=null;
   // Give the printer time to drain its buffer before dropping the link.
-  await new Promise(r=>setTimeout(r,1500));
-  serialPort99=port;step914('تم إرسال الفاتورة للطابعة.');
+  await new Promise(r=>setTimeout(r,2500));
+  await port.close();serialPort99=port;step914('تم إرسال الفاتورة للطابعة.');
  }catch(e){
   // Drop only the broken link; Chrome keeps the chosen printer, so no new chooser next time.
   serialPort99=null;
