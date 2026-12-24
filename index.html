@@ -2153,22 +2153,21 @@ async function printSerial99(g,useNew){
   else{fresh={...g,items:g.items.map(x=>({...x}))};extra=await deadline914(readReceipt96(fresh),12000,'receipt')}
   const bytes=joinPrintPackets99(receiptRaster99(fresh,extra,576,false));
   step914('جاري الاتصال بالطابعة…');
-  await deadline914(port.open({baudRate:9600}),12000,'connect');
+  if(!port.writable)await deadline914(port.open({baudRate:9600}),12000,'connect');
   writer=port.writable.getWriter();started=true;
   // Paced: about 8 KB per second, so a small portable printer does not drop bytes.
   for(let i=0;i<bytes.length;i+=256){await deadline914(writer.write(bytes.subarray(i,i+256)),15000,'write');await new Promise(r=>setTimeout(r,30))}
-  await deadline914(writer.close(),15000,'write');writer.releaseLock();writer=null;
+  writer.releaseLock();writer=null;
   // Give the printer time to drain its buffer before dropping the link.
   await new Promise(r=>setTimeout(r,1500));
   serialPort99=port;step914('تم إرسال الفاتورة للطابعة.');
  }catch(e){
+  // Drop only the broken link; Chrome keeps the chosen printer, so no new chooser next time.
   serialPort99=null;
-  if(!started)try{await port?.forget?.()}catch{}
+  try{await writer?.abort()}catch{}try{writer?.releaseLock()}catch{}writer=null;
+  try{await port?.close()}catch{}
   step914(e.name==='NotFoundError'?'لم يتم اختيار طابعة.':started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة.':'تعذر الاتصال بالطابعة. شغّلها واقفل برامج الطباعة ثم حاول مرة أخرى.',true);
- }finally{
-  try{await writer?.abort()}catch{}try{writer?.releaseLock()}catch{}
-  try{await port?.close()}catch{}serialBusy99=false;
- }
+ }finally{serialBusy99=false}
 }
 function printReceiptSmart99(g,useNew=false){
  if(!g){step914('لا توجد فاتورة محفوظة للطباعة.',true);return}
