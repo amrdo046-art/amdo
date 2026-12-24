@@ -2155,7 +2155,8 @@ async function printSerial99(g,useNew){
   step914('جاري الاتصال بالطابعة…');
   await deadline914(port.open({baudRate:9600}),12000,'connect');
   writer=port.writable.getWriter();started=true;
-  for(let i=0;i<bytes.length;i+=512)await deadline914(writer.write(bytes.subarray(i,i+512)),15000,'write');
+  // Paced: about 8 KB per second, so a small portable printer does not drop bytes.
+  for(let i=0;i<bytes.length;i+=256){await deadline914(writer.write(bytes.subarray(i,i+256)),15000,'write');await new Promise(r=>setTimeout(r,30))}
   await deadline914(writer.close(),15000,'write');writer.releaseLock();writer=null;
   // Give the printer time to drain its buffer before dropping the link.
   await new Promise(r=>setTimeout(r,1500));
