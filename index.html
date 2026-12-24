@@ -904,7 +904,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.11 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.12 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1703,11 +1703,12 @@ function printerStatus99(text,err=false){
  if(status){status.textContent=text;status.style.color=err?'#a21c17':'var(--muted)'}
  toast(text,err);
 }
-async function selectPrinter99(){
+async function selectPrinter99(statusOverride=null,apiOverride=null){
  if(bleBusy99)return;
+ const status=statusOverride||printerStatus99;
  bleBusy99=true;printButtons99(true);
- try{await connectPrinter99(true);printerStatus99('تم ربط الطابعة: '+(bleDevice99.name||'Bluetooth')+' — جاهزة للطباعة.')}
- catch(e){printerStatus99(e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':'تعذر الاتصال بطابعة BLE متوافقة. جرّب الطباعة من الجهاز.',true)}
+ try{await connectPrinter99(true,apiOverride);status('تم ربط الطابعة: '+(bleDevice99.name||'Bluetooth')+' — جاهزة للطباعة.')}
+ catch(e){status(e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':'تعذر الاتصال بطابعة BLE متوافقة. جرّب الطباعة من الجهاز.',true)}
  finally{bleBusy99=false;printButtons99(false)}
 }
 function receiptLines99(g,extra){
@@ -1781,7 +1782,7 @@ function encodeReceiptBitmap99(rgba,width,height,compact=true){
   let from=0,to=stride,align=0;
   if(compact){
    if(blank[y])to=1;
-   else{
+   else if(compact!=='safe'){
     let left=stride-1,right=0;
     for(let r=y;r<y+h;r++)for(let x=0;x<stride;x++)if(mono[r*stride+x]){left=Math.min(left,x);right=Math.max(right,x)}
     // Three placements preserve original dot coordinates on a printer with
@@ -1807,7 +1808,7 @@ function joinPrintPackets99(chunks){
  for(const c of chunks){bytes.set(c,offset);offset+=c.length}return bytes;
 }
 let textTest99=null;
-function textMode99(){return preference99('alaa.ble.mode99')||'text'}
+function textMode99(){const saved=preference99('alaa.ble.mode99');return ['fast','compat','direct'].includes(saved)?saved:'auto'}
 function textProfile99(){return document.getElementById('ble99-encoding')?.value==='epson'?'epson':'raw'}
 function receiptTextRows99(rows,width,profile){
  const enc=new TextEncoder(),chunks=[Uint8Array.of(27,64)];
@@ -1837,9 +1838,56 @@ function receiptTextRows99(rows,width,profile){
 function printerTextKey99(device){return 'alaa.ble.text99.'+device.id}
 function verifiedTextProfile99(device){const p=preference99(printerTextKey99(device));return ['raw','epson'].includes(p)?p:null}
 function setPrintMode99(mode,statusOverride=null){
- if(bleBusy99||!['text','fast','compat'].includes(mode))return;
+ if(bleBusy99)return;
+ if(mode==='text')mode='auto';
+ if(!['auto','fast','compat'].includes(mode))return;
  savePreference99('alaa.ble.mode99',mode);
- (statusOverride||printerStatus99)(mode==='text'?'وضع النص المباشر: يلزم اختبار عربي صحيح مرة واحدة لكل طابعة.':mode==='fast'?'تم اختيار الصورة السريعة.':'تم اختيار صورة التوافق الكامل.');
+ (statusOverride||printerStatus99)(mode==='auto'?'تلقائي: نص مباشر للطابعة المعتمدة، أو رسم سريع يحافظ على العربية. لا يلزم اختبار.':mode==='fast'?'تم اختيار الصورة السريعة.':'تم اختيار صورة التوافق الكامل.');
+}
+function explicitTextKey99(device){return 'alaa.ble.direct99.'+device.id}
+function resolvePrintMode99(device){
+ const mode=textMode99(),verified=verifiedTextProfile99(device);
+ if(mode==='fast'||mode==='compat')return {mode,profile:null};
+ if(mode==='direct'){
+  const selected=preference99(explicitTextKey99(device));
+  if(['raw','epson'].includes(selected))return {mode:'text',profile:selected,unverified:selected!==verified};
+ }
+ if(verified)return {mode:'text',profile:verified,unverified:false};
+ return {mode:'safe',profile:null};
+}
+async function chooseTextMode99(profileOverride=null,statusOverride=null,confirmOverride=null,apiOverride=null){
+ const status=statusOverride||printerStatus99;
+ if(bleBusy99)return;
+ const profile=profileOverride==='raw'||profileOverride==='epson'?profileOverride:textProfile99();
+ // Connect first, while the gesture is active; then confirm this optional setting.
+ bleBusy99=true;printButtons99(true);
+ try{
+  await connectPrinter99(false,apiOverride);
+  if(!(confirmOverride||confirm)('النص المباشر أسرع، لكن بعض الطابعات لا تدعم العربية أو ترتيبها. هل تريد تفعيله دون اختبار لهذه الطابعة؟')){status('لم يتغير وضع الطباعة.');return}
+  savePreference99(explicitTextKey99(bleDevice99),profile);
+  savePreference99('alaa.ble.mode99','direct');
+  status('تم اختيار النص المباشر لهذه الطابعة دون اختبار. لو العربية غير واضحة اختر تلقائي.');
+ }catch(e){status(e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':'تعذر اختيار الطابعة. لم يُرسل شيء.',true)}
+ finally{bleBusy99=false;printButtons99(false)}
+}
+function prepareBleRows99(rows,width,device){
+ let plan=resolvePrintMode99(device),bytes=null,chunks=null;
+ if(plan.mode==='text'){
+  try{bytes=receiptTextRows99(rows,width,plan.profile)}
+  catch(e){
+   // Auto fallback is permitted only before the first byte is transmitted.
+   if(textMode99()!=='auto'||e.message!=='text-unsafe')throw e;
+   plan={mode:'safe',profile:null};chunks=receiptRowsRaster99(rows,width,'safe');
+  }
+ }else chunks=receiptRowsRaster99(rows,width,plan.mode==='safe'?'safe':plan.mode==='fast');
+ return {...plan,bytes,chunks};
+}
+async function transmitBlePlan99(channel,plan){
+ if(plan.mode==='compat'){for(const chunk of plan.chunks)await sendBluetooth99(channel,chunk)}
+ else await sendBluetooth99(channel,plan.bytes||joinPrintPackets99(plan.chunks));
+}
+function blePlanLabel99(plan){
+ return plan.mode==='text'?(plan.unverified?'نص مباشر حسب اختيارك (دعم العربية غير مؤكد)':'نص مباشر'):plan.mode==='safe'?'رسم سريع يحافظ على شكل النص':'صورة';
 }
 async function testTextPrinter99(profileOverride=null,statusOverride=null,widthOverride=null,apiOverride=null){
  if(bleBusy99)return;
@@ -1955,16 +2003,10 @@ async function printRowsBluetooth99(rows,width,status=printerStatus99,apiOverrid
  bleBusy99=true;printButtons99(true);let started=false;
  try{
   const channel=await connectPrinter99(false,apiOverride);
-  const mode=textMode99();let bytes=null,chunks=null;
-  if(mode==='text'){
-   const profile=verifiedTextProfile99(bleDevice99);
-   if(!profile){status('اختبر النص العربي واعتمده مرة واحدة قبل الطباعة؛ لم يُرسل أي مستند.');return}
-   bytes=receiptTextRows99(rows,width,profile);
-  }else chunks=receiptRowsRaster99(rows,width,mode==='fast');
-  started=true;status('جاري الإرسال إلى الطابعة…');
-  if(mode==='compat'){for(const chunk of chunks)await sendBluetooth99(channel,chunk)}
-  else await sendBluetooth99(channel,bytes||joinPrintPackets99(chunks));
-  status('تم إرسال نسخة واحدة؛ راجع خروج الورقة.');
+  const plan=prepareBleRows99(rows,width,bleDevice99);
+  started=true;status('جاري الإرسال إلى الطابعة: '+blePlanLabel99(plan)+'…');
+  await transmitBlePlan99(channel,plan);
+  status('تم إرسال نسخة واحدة ('+blePlanLabel99(plan)+')؛ راجع خروج الورقة.');
  }catch(e){
   if(started||e.message==='unsupported')clearPrinterLink99();
   status(started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة؛ لن نعيد الإرسال تلقائيًا.':e.message==='text-unsafe'?'المستند يحتوي رموز تحكم غير مسموح بها؛ لم يُرسل شيء.':e.message==='long'?'المستند طويل جدًا. اختر نصًا أو طباعة الجهاز.':e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':'تعذر ربط الطابعة. استخدم طباعة الجهاز أو اختر طابعة BLE.');
@@ -1981,18 +2023,11 @@ async function printBluetooth99(g,useNew=false){
   if(useNew&&q?.group===g&&Date.now()<=q.until){fresh=q.fresh||g;extra=q.extra}
   else{fresh={...g,items:g.items.map(x=>({...x}))};extra=await readReceipt96(fresh)}
   const pref=Number(preference99('alaa.print.dots')),width=[480,512,576].includes(pref)?pref:576;
-  const mode=textMode99();
-  let bytes=null,chunks=null;
-  if(mode==='text'){
-   const profile=verifiedTextProfile99(bleDevice99);
-   if(!profile){printerStatus99('اختبر النص العربي واعتمده مرة واحدة قبل طباعة الفاتورة؛ لم تُرسل أي فاتورة.',true);return}
-   bytes=receiptTextRows99(receiptLines99(fresh,extra),width,profile);
-  }else chunks=receiptRaster99(fresh,extra,width,mode==='fast');
-  printerStatus99('جاري الطباعة على '+(bleDevice99.name||'Bluetooth')+'…');
+  const plan=prepareBleRows99(receiptLines99(fresh,extra),width,bleDevice99);
+  printerStatus99('جاري الطباعة على '+(bleDevice99.name||'Bluetooth')+': '+blePlanLabel99(plan)+'…');
   started=true;
-  if(mode==='compat'){for(const chunk of chunks)await sendBluetooth99(channel,chunk)}
-  else await sendBluetooth99(channel,bytes||joinPrintPackets99(chunks));
-  printerStatus99('تم إرسال نسخة واحدة للطابعة؛ راجع خروج الإيصال.');
+  await transmitBlePlan99(channel,plan);
+  printerStatus99('تم إرسال نسخة واحدة للطابعة ('+blePlanLabel99(plan)+')؛ راجع خروج الإيصال.');
  }catch(e){
   const reason=started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة؛ لن نعيد الإرسال تلقائيًا.':e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':e.message==='unsupported'?'طابعة BLE غير مدعومة أو البلوتوث غير متاح. استخدم طباعة الجهاز.':e.message==='long'?'الإيصال طويل؛ استخدم طباعة الجهاز.':e.message==='text-unsafe'?'النص به رموز تحكم غير مسموح بها. راجع البيانات؛ لم يُرسل شيء.':'تعذر تجهيز أو ربط الطابعة. اختر ربط/تغيير الطابعة ثم جرّب.';
   if(started||e.message==='unsupported')clearPrinterLink99();
@@ -2001,7 +2036,7 @@ async function printBluetooth99(g,useNew=false){
 }
 const autoPreview80Seen99=new WeakSet();
 function printVerifiedPreview80(w){
- if(!w||w.closed||autoPreview80Seen99.has(w)||!android99()||textMode99()!=='text'||bleBusy99||!bleDevice99?.gatt?.connected||!bleChannel99||!verifiedTextProfile99(bleDevice99))return false;
+ if(!w||w.closed||autoPreview80Seen99.has(w)||!android99()||bleBusy99||!bleDevice99?.gatt)return false;
  const d=w.document,panel=d.getElementById('directPanel'),paper=d.getElementById('paper80'),button=panel?.querySelector('[data-wire="ble"]');
  if(!panel||panel.hidden||paper?.getAttribute('aria-pressed')!=='true'||!button||button.disabled)return false;
  autoPreview80Seen99.add(w);button.click();return true;
@@ -2020,7 +2055,7 @@ box.innerHTML = `
 <div style="color:var(--muted); font-size:13px; margin-bottom:8px;">آخر فاتورة لـ <b style="color:var(--accent2)">${esc(g.client)}</b> — الإجمالي ${g.totalInvoice.toFixed(2)} ج.م، المديونية ${g.invoiceDebt.toFixed(2)} ج.م</div>
 <div class="btn-group">
 <button type="button" class="btn-ghost" data-ble99 onclick="printLastInvoice80()" ${bleBusy99?'disabled':''} style="background:#08685f;color:white">🖨️ طباعة 80 مم</button>
- ${android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><button type="button" class="btn-ghost" onclick="printReceipt80(lastSubmittedInvoiceGroup,true)">طباعة من الجهاز</button><div id="ble99-status" style="font-size:12px" role="status">اختر طابعة BLE أول مرة فقط إذا طلب المتصفح.</div><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><label>ترميز اختبار النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص عربي</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">تأكيد النص</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('text')">نص مباشر</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div>` : ''}
+ ${android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><div id="ble99-status" style="font-size:12px" role="status">اختر طابعة BLE أول مرة فقط إذا طلب المتصفح. لا يلزم اختبار.</div><details style="font-size:12px;width:100%"><summary>إعدادات الطابعة (اختياري)</summary><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><button type="button" class="btn-ghost" onclick="printReceipt80(lastSubmittedInvoiceGroup,true)">طباعة من الجهاز</button><label>ترميز النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('auto')">تلقائي (موصى به)</button><button type="button" class="btn-ghost" data-ble99 onclick="chooseTextMode99()">نص مباشر دون اختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص (اختياري)</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">اعتماد الاختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div></details>` : ''}
 <button type="button" class="btn-ghost" onclick="printLastInvoice()">🖨️ طباعة A4</button>
 <button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF / مقاسات</button>
 <button style="background:#25D366; color:#fff; width:auto; margin:0; padding:8px 14px;" onclick="sendInvoiceWhatsapp(lastSubmittedInvoiceGroup)">📲 واتساب</button>
@@ -4927,11 +4962,13 @@ body{background:#eef3f6}
  const note=make('p'),status=make('p'),panel=make('details');
  note.id='paperNote';status.id='paperStatus';status.setAttribute('role','status');panel.id='directPanel';
  panel.innerHTML=`<summary>اتصال مباشر بطابعة حرارية ▾</summary>
- <p>طباعة BLE 80 مم كنص مباشر بعد اعتماد اختبار اللغة العربية مرة واحدة. اختيار الصورة بديل صريح عند عدم دعم النص.</p>
+ <p>طباعة BLE 80 مم مباشرة دون اختبار: نص للطابعة المعتمدة أو رسم سريع مطابق للشكل عند عدم تأكد الدعم.</p>
+ <div><button data-wire="ble">🖨️ طباعة BLE 80 مم</button><button id="previewBleConnect">ربط/تغيير الطابعة</button></div>
+ <details><summary>إعدادات اتصال وطباعة (اختياري)</summary>
  <label>عرض الطباعة <select id="dots"><option value="576">٥٧٦ نقطة</option><option value="512">٥١٢ نقطة</option><option value="480">٤٨٠ نقطة</option></select></label>
- <div><button data-wire="ble">🖨️ طباعة BLE 80 مم</button><button data-wire="serial">COM (صورة)</button><button data-wire="usb">USB (صورة)</button></div>
- <div><label>ترميز اختبار النص <select id="previewBleEncoding"><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button id="previewBleTest">اختبار نص عربي</button><button id="previewBleConfirm">تأكيد النص</button><button id="previewBleText">نص مباشر</button><button id="previewBleFast">صورة سريعة</button><button id="previewBleCompat">صورة متوافقة</button></div>
- <label>سرعة منفذ COM فقط <select id="speed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+ <div><button data-wire="serial">COM (صورة)</button><button data-wire="usb">USB (صورة)</button></div>
+ <div><label>ترميز النص <select id="previewBleEncoding"><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button id="previewBleAuto">تلقائي (موصى به)</button><button id="previewBleText">نص مباشر دون اختبار</button><button id="previewBleTest">اختبار نص (اختياري)</button><button id="previewBleConfirm">اعتماد الاختبار</button><button id="previewBleFast">صورة سريعة</button><button id="previewBleCompat">صورة متوافقة</button></div>
+ <label>سرعة منفذ COM فقط <select id="speed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label></details>
  <p>لو الطابعة مش ظاهرة، جرّب طباعة الجهاز أو افتح ملف PDF في تطبيق الطابعة. للواي فاي اختار طابعة الشبكة من نافذة طباعة الجهاز.</p>`;
  bar.append(note,panel,status);
  print.classList.add('btn-print');print.textContent='طباعة من الجهاز';
@@ -5096,9 +5133,11 @@ body{background:#eef3f6}
  }
  panel.querySelectorAll('[data-wire]').forEach(b=>b.onclick=()=>action(()=>direct(b.dataset.wire)));
  const profile=()=>$('#previewBleEncoding').value==='epson'?'epson':'raw';
+ $('#previewBleConnect').onclick=()=>roll&&action(()=>selectPrinter99(info,nav.bluetooth));
  $('#previewBleTest').onclick=()=>roll&&action(()=>testTextPrinter99(profile(),info,Number($('#dots').value),nav.bluetooth));
  $('#previewBleConfirm').onclick=()=>roll&&!busy&&confirmTextPrinter99(profile(),info,w.confirm.bind(w));
- $('#previewBleText').onclick=()=>roll&&!busy&&setPrintMode99('text',info);
+ $('#previewBleAuto').onclick=()=>roll&&!busy&&setPrintMode99('auto',info);
+ $('#previewBleText').onclick=()=>roll&&action(()=>chooseTextMode99(profile(),info,w.confirm.bind(w),nav.bluetooth));
  $('#previewBleFast').onclick=()=>roll&&!busy&&setPrintMode99('fast',info);
  $('#previewBleCompat').onclick=()=>roll&&!busy&&setPrintMode99('compat',info);
 }
