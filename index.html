@@ -910,7 +910,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.14 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.23 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -2140,38 +2140,115 @@ async function printShare99(g,useNew){
   await shareReceipt99(receiptFile99(fresh,extra));
  }catch(e){step914('تعذر تجهيز الفاتورة للطباعة.',true)}
 }
+// V9.23: retain a healthy serial connection between receipts, and recover only before sending.
 let serialPort99=null,serialBusy99=false;
+const serialPending99=new WeakMap(),serialBroken99=new WeakSet(),serialWatched99=new WeakSet();
+const serialPause99=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function watchSerial99(port){
+ if(serialWatched99.has(port))return;
+ serialWatched99.add(port);
+ port.addEventListener?.('disconnect',()=>serialBroken99.add(port));
+}
+function serialTask99(port,action){
+ const job=Promise.resolve().then(action);
+ serialPending99.set(port,job);
+ // Observe rejection even when the caller's timeout has already expired.
+ job.then(()=>{if(serialPending99.get(port)===job)serialPending99.delete(port)},()=>{if(serialPending99.get(port)===job)serialPending99.delete(port)});
+ return job;
+}
+async function waitSerial99(port){
+ const job=serialPending99.get(port);
+ if(job)await deadline914(job.catch(()=>{}),10000,'previous-connection');
+}
+async function cleanupSerial99(port,writer=null){
+ if(!port)return;
+ serialBroken99.add(port);
+ // Never start another open/close while a native operation is still unresolved.
+ const old=serialPending99.get(port);
+ const job=serialTask99(port,async()=>{
+  if(old)await old.catch(()=>{});
+  if(writer){
+   let abort;
+   try{abort=writer.abort()}catch{}
+   try{writer.releaseLock()}catch{}
+   if(abort)try{await abort}catch{}
+  }
+  try{await port.close()}catch(e){if(port.writable)throw e}
+ });
+ await deadline914(job,10000,'cleanup');
+}
+async function acquireSerial99(port){
+ watchSerial99(port);
+ await waitSerial99(port);
+ if(port.writable&&!port.writable.locked&&!serialBroken99.has(port)&&port.connected!==false)return port;
+ if(port.writable?.locked)throw Error('serial-locked');
+ if(port.writable||serialBroken99.has(port)){
+  await cleanupSerial99(port);
+  await serialPause99(700);
+ }
+ for(let t=1;t<=3;t++){
+  try{
+   step914(t===1?'جاري الاتصال بالطابعة…':'إعادة الاتصال بالطابعة ('+t+'/3)…');
+   await deadline914(serialTask99(port,()=>port.open({baudRate:9600})),10000,'connect');
+   if(!port.writable||port.writable.locked)throw Error('serial-unavailable');
+   serialBroken99.delete(port);
+   return port;
+  }catch(e){
+   serialBroken99.add(port);
+   if(t===3)throw e;
+   // A timeout does not cancel open(). Wait for it to settle before attempting cleanup/reopen.
+   await waitSerial99(port);
+   await cleanupSerial99(port);
+   await serialPause99(t*1000);
+  }
+ }
+}
+async function selectSerial99(){
+ const api=navigator.serial;
+ if(serialPort99)return serialPort99;
+ const granted=await api.getPorts();
+ if(granted.length===1)return (serialPort99=granted[0]);
+ step914('اختر طابعة البلوتوث من نافذة المتصفح.');
+ return (serialPort99=await api.requestPort());
+}
 async function printSerial99(g,useNew){
  if(serialBusy99){step914('الطباعة جارية بالفعل.');return}
- serialBusy99=true;let port=null,writer=null,started=false;
+ if(!g){step914('لا توجد فاتورة محفوظة للطباعة.',true);return}
+ serialBusy99=true;let port=null,writer=null,started=false,stage='select',cleaned=false;
  try{
-  // Ask for the printer first, while the tap is still active. Chrome remembers it afterwards.
-  port=serialPort99||(await navigator.serial.getPorts())[0]||await navigator.serial.requestPort();
-  step914('جاري تجهيز الفاتورة…');
+  // Reuse the explicitly selected device; no arbitrary selection among multiple printers.
+  port=await selectSerial99();
+  stage='receipt';step914('جاري تجهيز الفاتورة…');
   let fresh=g,extra=null;const q=lastReceiptQuick98;
   if(useNew&&q?.group===g&&Date.now()<=q.until){fresh=q.fresh||g;extra=q.extra}
   else{fresh={...g,items:g.items.map(x=>({...x}))};extra=await deadline914(readReceipt96(fresh),12000,'receipt')}
   const bytes=joinPrintPackets99(receiptRaster99(fresh,extra,576,false));
-  step914('جاري الاتصال بالطابعة…');
-  // A fresh link for every invoice. If the printer is still releasing the last one, try again.
-  for(let t=1;;t++){
-   try{await deadline914(port.open({baudRate:9600}),10000,'connect');break}
-   catch(err){try{await port.close()}catch{}if(t>=3)throw err;await new Promise(r=>setTimeout(r,1500))}
+  stage='connect';await acquireSerial99(port);
+  writer=port.writable.getWriter();
+  stage='send';step914('جاري إرسال الفاتورة للطابعة…');
+  // Preserve proven packet size and pacing. No automatic retransmit after a write was attempted.
+  for(let i=0;i<bytes.length;i+=256){
+   started=true;
+   await deadline914(writer.write(bytes.subarray(i,i+256)),15000,'write');
+   await serialPause99(30);
   }
-  writer=port.writable.getWriter();started=true;
-  // Paced: about 8 KB per second, so a small portable printer does not drop bytes.
-  for(let i=0;i<bytes.length;i+=256){await deadline914(writer.write(bytes.subarray(i,i+256)),15000,'write');await new Promise(r=>setTimeout(r,30))}
-  await deadline914(writer.close(),15000,'write');writer.releaseLock();writer=null;
-  // Give the printer time to drain its buffer before dropping the link.
-  await new Promise(r=>setTimeout(r,2500));
-  await port.close();serialPort99=port;step914('تم إرسال الفاتورة للطابعة.');
+  // Releasing the lock leaves the stream writable for the next invoice; do not close the writer.
+  writer.releaseLock();writer=null;
+  step914('تم إرسال الفاتورة للطابعة.');
  }catch(e){
-  // Drop only the broken link; Chrome keeps the chosen printer, so no new chooser next time.
-  serialPort99=null;
-  try{await writer?.abort()}catch{}try{writer?.releaseLock()}catch{}writer=null;
-  try{await port?.close()}catch{}
-  step914(e.name==='NotFoundError'?'لم يتم اختيار طابعة.':started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة.':'تعذر الاتصال بالطابعة. شغّلها واقفل برامج الطباعة ثم حاول مرة أخرى.',true);
- }finally{serialBusy99=false}
+  if(stage==='connect'||stage==='send'){
+   try{await cleanupSerial99(port,writer);cleaned=true}catch{}
+   writer=null;
+   if(e.name==='SecurityError'||e.name==='NotAllowedError')serialPort99=null;
+  }
+  if(stage==='select'&&e.name==='NotFoundError')step914('لم يتم اختيار طابعة.',true);
+  else if(stage==='receipt')step914('تعذر تجهيز بيانات الفاتورة. لم يُرسل شيء للطابعة.',true);
+  else if(started)step914('انقطع الإرسال؛ راجع الورقة قبل إعادة الطباعة. '+(cleaned?'أُعيد ضبط الاتصال للفاتورة التالية.':'جاري تحرير الاتصال السابق.'),true);
+  else step914('تعذر الاتصال بالطابعة ('+(e.name==='NetworkError'?'الشبكة':e.message==='previous-connection-timeout'?'العملية السابقة لم تنتهِ':e.message==='cleanup-timeout'?'الاتصال السابق لم يُغلق':e.message==='serial-locked'?'الاتصال مشغول':'لم تستجب')+'). لم تُرسل فاتورة؛ حاول مرة أخرى.',true);
+ }finally{
+  if(writer)try{writer.releaseLock()}catch{}
+  serialBusy99=false;
+ }
 }
 function printReceiptSmart99(g,useNew=false){
  if(!g){step914('لا توجد فاتورة محفوظة للطباعة.',true);return}
