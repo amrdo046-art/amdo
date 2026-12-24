@@ -1811,6 +1811,7 @@ function receiptRowsRaster99(rows,width,compact=true){
  if(canvas.height>20000)throw Error('long');
  ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,width,canvas.height);ctx.fillStyle='#000';ctx.textBaseline='top';
  lines.forEach((row,i)=>{setFont(row.bold);ctx.textAlign=row.center?'center':'right';ctx.fillText(row.t,row.center?width/2:width-pad,pad+i*lineHeight)});
+ if(compact==='canvas')return canvas;
  const rgba=ctx.getImageData(0,0,width,canvas.height).data;
  return encodeReceiptBitmap99(rgba,width,canvas.height,compact);
 }
@@ -2086,13 +2087,14 @@ async function printBluetooth99(g,useNew=false){
   await transmitBlePlan99(channel,plan);
   printerStatus99('تم إرسال نسخة واحدة للطابعة ('+blePlanLabel99(plan)+')؛ راجع خروج الإيصال.');
  }catch(e){
-  const reason=started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة؛ لن نعيد الإرسال تلقائيًا.':e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':e.message==='chooser-timeout'?'انتهت مهلة اختيار الطابعة. لم تُرسل فاتورة.':e.message==='connect-timeout'?'لم تستجب الطابعة للاتصال خلال 12 ثانية. لم تُرسل فاتورة.':e.message==='unsupported'?'تعذر العثور على خدمة طباعة BLE معروفة. قد تكون الطابعة Bluetooth Classic. استخدم طباعة الجهاز.':e.message==='long'?'الإيصال طويل؛ استخدم طباعة الجهاز.':e.message==='text-unsafe'?'النص به رموز تحكم غير مسموح بها. راجع البيانات؛ لم يُرسل شيء.':stage==='receipt'?'تعذر جلب بيانات الفاتورة السابقة. لم تُرسل فاتورة.':stage==='prepare'?'تعذر تجهيز الإيصال. استخدم طباعة الجهاز.':'تعذر ربط الطابعة. تحقق من أذونات المتصفح أو استخدم طباعة الجهاز.';
+  const reason=started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة؛ لن نعيد الإرسال تلقائيًا.':e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':e.message==='chooser-timeout'?'انتهت مهلة اختيار الطابعة. لم تُرسل فاتورة.':e.message==='connect-timeout'?'لم تستجب الطابعة للاتصال بعد محاولتين. اقفلها وشغّلها وحاول تاني. لم تُرسل فاتورة.':e.message==='unsupported'?'تعذر العثور على خدمة طباعة BLE معروفة. قد تكون الطابعة Bluetooth Classic. استخدم طباعة الجهاز.':e.message==='long'?'الإيصال طويل؛ استخدم طباعة الجهاز.':e.message==='text-unsafe'?'النص به رموز تحكم غير مسموح بها. راجع البيانات؛ لم يُرسل شيء.':stage==='receipt'?'تعذر جلب بيانات الفاتورة السابقة. لم تُرسل فاتورة.':stage==='prepare'?'تعذر تجهيز الإيصال. استخدم طباعة الجهاز.':'تعذر ربط الطابعة. تحقق من أذونات المتصفح أو استخدم طباعة الجهاز.';
   if(started||stage==='connect')clearPrinterLink99();
   printerStatus99(reason,true);
  }finally{bleBusy99=false;printButtons99(false)}
 }
 const autoPreview80Seen99=new WeakSet();
 function printVerifiedPreview80(w){
+ if(android99())return false;
  if(!w||w.closed||autoPreview80Seen99.has(w)||!android99()||bleBusy99||!bleDevice99?.gatt)return false;
  const d=w.document,panel=d.getElementById('directPanel'),paper=d.getElementById('paper80'),button=panel?.querySelector('[data-wire="ble"]');
  if(!panel||panel.hidden||paper?.getAttribute('aria-pressed')!=='true'||!button||button.disabled)return false;
@@ -2104,8 +2106,72 @@ function printNative914(g,useNew=false,reason=''){
  step914(reason||'تم طلب الطباعة عبر نظام الجهاز. اختر الطابعة ومقاس 80 مم في نافذة النظام.');
  try{return printReceipt80(g,useNew)}catch(e){step914('تعذر فتح طباعة الجهاز. حاول فتح النظام في Chrome.',true)}
 }
+function receiptFile99(g,extra){
+ const canvas=receiptRowsRaster99(receiptLines99(g,extra),576,'canvas');
+ const data=atob(canvas.toDataURL('image/png').split(',')[1]),bytes=new Uint8Array(data.length);
+ for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i);
+ return new File([bytes],'invoice-'+Date.now()+'.png',{type:'image/png'});
+}
+function saveReceipt99(file){
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+ step914('تم حفظ صورة الفاتورة في التنزيلات. افتحها من 4Barcode واطبعها.');
+}
+function shareReady99(file){
+ document.getElementById('share-now')?.remove();
+ const b=document.createElement('button');b.id='share-now';b.type='button';b.textContent='🖨️ الفاتورة جاهزة — اضغط للطباعة';
+ b.style.cssText='position:fixed;left:5%;bottom:90px;width:90%;z-index:2147483000;padding:16px;background:#08685f;color:#fff;border:0;border-radius:12px;font:bold 17px Tahoma';
+ b.onclick=()=>{b.remove();shareReceipt99(file,true)};document.body.appendChild(b);
+}
+async function shareReceipt99(file,tapped=false){
+ if(!navigator.share||!navigator.canShare?.({files:[file]})){saveReceipt99(file);return}
+ try{await navigator.share({files:[file]});step914('اختار 4Barcode واطبع.')}
+ catch(e){
+  if(e.name==='AbortError')return;
+  if(e.name==='NotAllowedError'&&!tapped)shareReady99(file);else saveReceipt99(file);
+ }
+}
+async function printShare99(g,useNew){
+ try{
+  const q=lastReceiptQuick98;
+  if(useNew&&q?.group===g&&Date.now()<=q.until)return await shareReceipt99(receiptFile99(q.fresh||g,q.extra));
+  step914('جاري تجهيز الفاتورة…');
+  const fresh={...g,items:g.items.map(x=>({...x}))};
+  const extra=await deadline914(readReceipt96(fresh),12000,'receipt');
+  await shareReceipt99(receiptFile99(fresh,extra));
+ }catch(e){step914('تعذر تجهيز الفاتورة للطباعة.',true)}
+}
+let serialPort99=null,serialBusy99=false;
+async function printSerial99(g,useNew){
+ if(serialBusy99){step914('الطباعة جارية بالفعل.');return}
+ serialBusy99=true;let port=null,writer=null,started=false;
+ try{
+  // Ask for the printer first, while the tap is still active. Chrome remembers it afterwards.
+  port=serialPort99||(await navigator.serial.getPorts())[0]||await navigator.serial.requestPort();
+  step914('جاري تجهيز الفاتورة…');
+  let fresh=g,extra=null;const q=lastReceiptQuick98;
+  if(useNew&&q?.group===g&&Date.now()<=q.until){fresh=q.fresh||g;extra=q.extra}
+  else{fresh={...g,items:g.items.map(x=>({...x}))};extra=await deadline914(readReceipt96(fresh),12000,'receipt')}
+  const bytes=joinPrintPackets99(receiptRaster99(fresh,extra,576,false));
+  step914('جاري الاتصال بالطابعة…');
+  await deadline914(port.open({baudRate:9600}),12000,'connect');
+  writer=port.writable.getWriter();started=true;
+  for(let i=0;i<bytes.length;i+=512)await deadline914(writer.write(bytes.subarray(i,i+512)),15000,'write');
+  await deadline914(writer.close(),15000,'write');writer.releaseLock();writer=null;
+  // Give the printer time to drain its buffer before dropping the link.
+  await new Promise(r=>setTimeout(r,1500));
+  serialPort99=port;step914('تم إرسال الفاتورة للطابعة.');
+ }catch(e){
+  serialPort99=null;
+  if(!started)try{await port?.forget?.()}catch{}
+  step914(e.name==='NotFoundError'?'لم يتم اختيار طابعة.':started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة.':'تعذر الاتصال بالطابعة. شغّلها واقفل برامج الطباعة ثم حاول مرة أخرى.',true);
+ }finally{
+  try{await writer?.abort()}catch{}try{writer?.releaseLock()}catch{}
+  try{await port?.close()}catch{}serialBusy99=false;
+ }
+}
 function printReceiptSmart99(g,useNew=false){
  if(!g){step914('لا توجد فاتورة محفوظة للطباعة.',true);return}
+ if(android99())return navigator.serial?printSerial99(g,useNew):printShare99(g,useNew);
  if(directCapable914()&&(mobilePrint914()||bleDevice99||preference99('alaa.ble.printer99')))return printBluetooth99(g,useNew);
  if(mobilePrint914()&&!directCapable914())return printNative914(g,useNew,'الطباعة المباشرة غير متاحة في هذا المتصفح؛ سيتم فتح طباعة الجهاز (قد تحتاج خدمة طباعة الطابعة).');
  return printNative914(g,useNew)
@@ -2131,7 +2197,7 @@ updateLastInvoiceSummary913(g);
 const options=document.getElementById('last-invoice-options');
 if(!options)return;
 options.innerHTML = `<div class="btn-group">
- ${directCapable914()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><details style="font-size:12px;width:100%"><summary>إعدادات الطابعة (اختياري)</summary><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><label>ترميز النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('auto')">تلقائي (موصى به)</button><button type="button" class="btn-ghost" data-ble99 onclick="chooseTextMode99()">نص مباشر دون اختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص (اختياري)</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">اعتماد الاختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div></details>` : ''}
+ ${directCapable914()&&!android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><details style="font-size:12px;width:100%"><summary>إعدادات الطابعة (اختياري)</summary><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><label>ترميز النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('auto')">تلقائي (موصى به)</button><button type="button" class="btn-ghost" data-ble99 onclick="chooseTextMode99()">نص مباشر دون اختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص (اختياري)</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">اعتماد الاختبار</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div></details>` : ''}
 <button type="button" class="btn-ghost" onclick="printLastInvoice()">🖨️ طباعة A4</button>
 <button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF / مقاسات</button>
 <button style="background:#25D366; color:#fff; width:auto; margin:0; padding:8px 14px;" onclick="sendInvoiceWhatsapp(lastSubmittedInvoiceGroup)">📲 واتساب</button>
@@ -5009,6 +5075,7 @@ body{background:#eef3f6}
 #paperNote,#paperStatus,#directPanel{font-size:13px;line-height:1.55;text-align:center;width:100%;max-width:900px;color:#345368}
 #paperStatus{color:#863712;font-weight:bold}
 #paperStatus:empty{display:none}
+#directPanel{display:none!important}
 #directPanel summary{display:inline-block;background:#f0f7fa;min-height:0}
 #directPanel p{margin:8px auto}
 #directPanel button,#directPanel select{margin:3px;max-width:100%}
