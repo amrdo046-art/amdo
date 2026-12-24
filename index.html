@@ -903,7 +903,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.8 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.9 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1657,7 +1657,155 @@ function printReceipt80(g,useNew=false){
   if(!w.closed)w.close();toast(e.message||'تعذر تحديث الفاتورة',true)
  });
 }
-function printLastInvoice80(){printReceipt80(lastSubmittedInvoiceGroup,true)}
+// V9.9: Android direct ESC/POS BLE printing, isolated from accounting and regular printing.
+const bleProfiles99=[[0xff00,0xff02],[0x18f0,0x2af1],[0xffe0,0xffe1],[0xfff0,0xfff2],['6e400001-b5a3-f393-e0a9-e50e24dcca9e','6e400002-b5a3-f393-e0a9-e50e24dcca9e']];
+let bleDevice99=null,bleChannel99=null,bleBusy99=false;
+const android99=()=>typeof navigator!=='undefined'&&/Android/i.test(navigator.userAgent||'');
+const bleAPI99=()=>typeof navigator!=='undefined'?navigator.bluetooth:null;
+function preference99(key){try{return localStorage.getItem(key)}catch{return null}}
+function savePreference99(key,value){try{localStorage.setItem(key,value)}catch{}}
+async function restorePrinter99(){
+ const api=bleAPI99(),id=preference99('alaa.ble.printer99');
+ if(!api?.getDevices||!id)return;
+ try{const devices=await api.getDevices();if(!bleDevice99&&!bleBusy99)bleDevice99=devices.find(d=>d.id===id)||null}catch{}
+}
+function clearPrinterLink99(){try{bleDevice99?.gatt?.disconnect()}catch{}bleChannel99=null;bleDevice99=null}
+async function connectPrinter99(force=false){
+ const api=bleAPI99();
+ if(!api?.requestDevice)throw Error('unsupported');
+ if(force||!bleDevice99){
+  // The native chooser is the only first-time permission step; do not choose an unapproved printer.
+  const selected=await api.requestDevice({filters:bleProfiles99.map(([id])=>({services:[id]})),optionalServices:bleProfiles99.map(([id])=>id)});
+  if(bleDevice99&&bleDevice99!==selected)clearPrinterLink99();
+  bleDevice99=selected;bleChannel99=null;
+ }
+ const device=bleDevice99;
+ if(device.gatt.connected&&bleChannel99)return bleChannel99;
+ bleChannel99=null;
+ const server=await device.gatt.connect();
+ for(const [id,out] of bleProfiles99)try{
+  const service=await server.getPrimaryService(id),ch=await service.getCharacteristic(out);
+  if(ch.properties.write||ch.properties.writeWithoutResponse){bleChannel99=ch;break}
+ }catch{}
+ if(!bleChannel99){clearPrinterLink99();throw Error('unsupported')}
+ savePreference99('alaa.ble.printer99',device.id);
+ return bleChannel99;
+}
+function printButtons99(disabled){
+ if(typeof document.querySelectorAll!=='function')return;
+ for(const b of document.querySelectorAll('[data-ble99]'))b.disabled=disabled;
+}
+function printerStatus99(text,err=false){
+ const status=document.getElementById('ble99-status');
+ if(status){status.textContent=text;status.style.color=err?'#a21c17':'var(--muted)'}
+ toast(text,err);
+}
+async function selectPrinter99(){
+ if(bleBusy99)return;
+ bleBusy99=true;printButtons99(true);
+ try{await connectPrinter99(true);printerStatus99('تم ربط الطابعة: '+(bleDevice99.name||'Bluetooth')+' — جاهزة للطباعة.')}
+ catch(e){printerStatus99(e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':'تعذر الاتصال بطابعة BLE متوافقة. جرّب الطباعة من الجهاز.',true)}
+ finally{bleBusy99=false;printButtons99(false)}
+}
+function receiptLines99(g,extra){
+ const money=v=>num_(v).toFixed(2)+' ج.م';
+ const lines=[];
+ const add=(t,bold=false,center=false)=>lines.push({t:String(t??''),bold,center});
+ const field=(k,v,bold=false)=>add(k+': '+v,bold);
+ add('أبو يونس',true,true);add('فاتورة مبيعات',true,true);
+ add('الإدارة: علاء اسامة',false,true);add('01009253287 - 01114660510',false,true);add('تلبنت قيصر بجوار مسجد سعد رسلان',false,true);
+ add(new Date(g.timestamp).toLocaleString('ar-EG'),false,true);
+ field('العميل',g.client,true);field('المخزن',g.warehouse);
+ if(g.gov)field('المحافظة',g.gov);if(g.phone)field('الهاتف',g.phone);if(g.agent)field('المندوب',g.agent);
+ add('────────────────────',false,true);
+ let subtotalCents=0;
+ for(const [i,item] of g.items.entries()){
+  const cart=num_(item.carton),piece=num_(item.piece),cents=(cart+piece)*cents96(item.price);subtotalCents+=cents;
+  add((i+1)+'. '+item.product,true);
+  const q=[cart?cart+' كرتونة':'',piece?piece+' قطعة':''].filter(Boolean).join(' + ');
+  add(q+' × '+money(item.price)+' = '+money(cents/100));
+ }
+ add('────────────────────',false,true);
+ const discount=Math.max(0,(subtotalCents-cents96(g.totalInvoice))/100);
+ if(discount){field('قبل الخصم',money(subtotalCents/100));field('الخصم',money(discount))}
+ field('الإجمالي',money(g.totalInvoice),true);field('المدفوع',money(g.paid));field('متبقي الفاتورة قبل التسوية',money(g.invoiceDebt),true);
+ if(extra){field('رصيد دائن للعميل',money(extra.credit));field('إجمالي المديونية الكلية',money(extra.totalDebt));field('آخر سداد',extra.lastPaymentText)}
+ else add('رصيد الحساب الكلي: راجع كشف حساب العميل.');
+ add('شكراً لتعاملكم معنا',false,true);
+ return lines;
+}
+function receiptRaster99(g,extra,width){
+ // Native Canvas shapes Arabic locally. No HTML→PDF conversion, DOM clone, image loads, or external fonts.
+ const canvas=document.createElement('canvas');canvas.width=width;
+ let ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const fontSize=Math.max(20,Math.round(width*0.044)),lineHeight=fontSize+6,pad=8,max=width-2*pad,lines=[];
+ const setFont=b=>{ctx.font=(b?'bold ':'')+fontSize+'px Arial, Tahoma, sans-serif';ctx.direction='rtl'};
+ for(const row of receiptLines99(g,extra)){
+  setFont(row.bold);let line='';
+  for(const word of row.t.split(/\s+/)){
+   const trial=line?line+' '+word:word;
+   if(ctx.measureText(trial).width<=max){line=trial;continue}
+   if(line){lines.push({...row,t:line});line=''}
+   for(const char of word){
+    if(line&&ctx.measureText(line+char).width>max){lines.push({...row,t:line});line=''}
+    line+=char
+   }
+  }
+  lines.push({...row,t:line});
+ }
+ canvas.height=lines.length*lineHeight+pad*2;
+ if(canvas.height>20000)throw Error('long');
+ ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,width,canvas.height);ctx.fillStyle='#000';ctx.textBaseline='top';
+ lines.forEach((row,i)=>{setFont(row.bold);ctx.textAlign=row.center?'center':'right';ctx.fillText(row.t,row.center?width/2:width-pad,pad+i*lineHeight)});
+ const stride=width/8,result=[Uint8Array.of(27,64)],rgba=ctx.getImageData(0,0,width,canvas.height).data;
+ let ink=0;
+ // Keep the proven image command; send small bands so the printer can begin before the whole receipt arrives.
+ for(let y=0;y<canvas.height;y+=32){
+  const h=Math.min(32,canvas.height-y),buf=new Uint8Array(8+stride*h);
+  buf.set([29,118,48,0,stride,0,h,0]);
+  for(let p=0;p<width*h;p++)if(rgba[(y*width+p)*4]<166){buf[8+(p>>3)]|=128>>(p&7);ink++}
+  result.push(buf)
+ }
+ if(!ink)throw Error('blank');
+ result.push(Uint8Array.of(10,10,10));
+ return result;
+}
+async function sendBluetooth99(ch,bytes){
+ // Keep the established conservative packet size and pacing: no speculative MTU changes or retries.
+ for(let p=0;p<bytes.length;p+=20){
+  const packet=bytes.subarray(p,p+20);
+  if(ch.properties.write&&ch.writeValueWithResponse)await ch.writeValueWithResponse(packet);
+  else if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse){
+   await ch.writeValueWithoutResponse(packet);await new Promise(resolve=>setTimeout(resolve,12));
+  }else await ch.writeValue(packet)
+ }
+}
+async function printBluetooth99(g,useNew=false){
+ if(!g||bleBusy99)return;
+ bleBusy99=true;printButtons99(true);let started=false;
+ try{
+  // Initiate chooser immediately on the user's click, before any waiting for receipt data.
+  const channel=await connectPrinter99();
+  let fresh=g,extra=null;
+  const q=lastReceiptQuick98;
+  if(useNew&&q?.group===g&&Date.now()<=q.until){fresh=q.fresh||g;extra=q.extra}
+  else{fresh={...g,items:g.items.map(x=>({...x}))};extra=await readReceipt96(fresh)}
+  const pref=Number(preference99('alaa.print.dots')),width=[480,512,576].includes(pref)?pref:576;
+  const chunks=receiptRaster99(fresh,extra,width);
+  printerStatus99('جاري الطباعة على '+(bleDevice99.name||'Bluetooth')+'…');
+  started=true;
+  for(const bytes of chunks)await sendBluetooth99(channel,bytes);
+  printerStatus99('تم إرسال نسخة واحدة للطابعة؛ راجع خروج الإيصال.');
+ }catch(e){
+  const reason=started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة؛ لن نعيد الإرسال تلقائيًا.':e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':e.message==='unsupported'?'طابعة BLE غير مدعومة أو البلوتوث غير متاح. استخدم طباعة الجهاز.':e.message==='long'?'الإيصال طويل؛ استخدم طباعة الجهاز.':'تعذر تجهيز أو ربط الطابعة. اختر ربط/تغيير الطابعة ثم جرّب.';
+  if(started||e.message==='unsupported')clearPrinterLink99();
+  printerStatus99(reason,true);
+ }finally{bleBusy99=false;printButtons99(false)}
+}
+function printReceiptSmart99(g,useNew=false){return android99()?printBluetooth99(g,useNew):printReceipt80(g,useNew)}
+if(typeof navigator!=='undefined')restorePrinter99();
+
+function printLastInvoice80(){return printReceiptSmart99(lastSubmittedInvoiceGroup,true)}
 
 function renderLastInvoiceActions() {
 const box = document.getElementById('last-invoice-actions');
@@ -1667,7 +1815,8 @@ box.style.display = 'block';
 box.innerHTML = `
 <div style="color:var(--muted); font-size:13px; margin-bottom:8px;">آخر فاتورة لـ <b style="color:var(--accent2)">${esc(g.client)}</b> — الإجمالي ${g.totalInvoice.toFixed(2)} ج.م، المديونية ${g.invoiceDebt.toFixed(2)} ج.م</div>
 <div class="btn-group">
-<button type="button" class="btn-ghost" onclick="printLastInvoice80()" style="background:#08685f;color:white">🖨️ طباعة 80 مم</button>
+<button type="button" class="btn-ghost" data-ble99 onclick="printLastInvoice80()" ${bleBusy99?'disabled':''} style="background:#08685f;color:white">🖨️ طباعة 80 مم</button>
+ ${android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><button type="button" class="btn-ghost" onclick="printReceipt80(lastSubmittedInvoiceGroup,true)">طباعة من الجهاز</button><div id="ble99-status" style="font-size:12px" role="status">اختر طابعة BLE أول مرة فقط إذا طلب المتصفح.</div>` : ''}
 <button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF / مقاسات</button>
 <button style="background:#25D366; color:#fff; width:auto; margin:0; padding:8px 14px;" onclick="sendInvoiceWhatsapp(lastSubmittedInvoiceGroup)">📲 واتساب</button>
 </div>
@@ -2016,7 +2165,7 @@ document.getElementById('date-results').innerHTML = currentInvoiceGroups.length 
 <td>
 <div class="btn-group">
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
-<button class="btn-ghost" onclick="printReceipt80(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
+<button class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="printReceiptSmart99(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
 <button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
@@ -2481,7 +2630,7 @@ document.getElementById('c-invoices-tbody').innerHTML = currentInvoiceGroups.len
 <td>
 <div class="btn-group">
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
-<button class="btn-ghost" onclick="printReceipt80(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
+<button class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="printReceiptSmart99(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
 <button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
