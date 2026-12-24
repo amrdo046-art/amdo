@@ -150,7 +150,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>متبقي الفاتورة قبل تسوية رصيد العميل</label><input type="number" id="s-debt" readonly style="color:var(--danger); font-weight:bold;"></div>
 </div>
 <div id="s-subtotal-note" style="text-align:left; color:var(--muted); font-size:12px; margin-top:4px;"></div>
-<button onclick="submitSales()">📤 ترحيل الفاتورة</button>
+<button id="s-submit-invoice" onclick="submitSales()">📤 ترحيل الفاتورة</button>
 <div id="last-invoice-actions" style="display:none; margin-top:15px; border-top:1px solid var(--border); padding-top:15px;"></div>
 </div>
 <div class="card" id="admin-sales-search">
@@ -782,6 +782,7 @@ let CURRENT_ROLE = "";
 let CURRENT_USER = null;
 let db = { role: "", warehouses: [], products: [], productMap: {}, clients: [], sales: [], returns: [] };
 let lastSubmittedInvoiceGroup = null;
+let lastReceiptQuick98 = null;
 let rCnt = 0;
 let currentInvoiceGroups = [];
 let invoiceWindow = null;
@@ -902,7 +903,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.7 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.8 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -936,7 +937,7 @@ if (session) { showL(); await establishSession(session); }
 } catch (e) { hideL(); }
 });
 async function refreshDataOnly(opts = {}) {
-showL();
+if(!opts.quiet)showL();
 try {
 const jobs = [];
 if (opts.static) jobs.push(loadStatic());
@@ -948,8 +949,8 @@ else if (opts.clients) refreshClientsUI();
 loadLastInvAddition();
 if (opts.analytics) markAnalyticsDirty();
 if (opts.stock) scheduleAlerts();
-hideL();
-} catch (e) { errH(e); }
+if(!opts.quiet)hideL();
+} catch (e) { if(opts.quiet)toast('تم الحفظ، تعذر تحديث العرض: '+(e.message||e),true);else errH(e); }
 }
 function mapSaleRow(s) {
 return {
@@ -1156,6 +1157,7 @@ if (document.getElementById('tab-clients').classList.contains('active')) buildCl
 }
 }
 function switchTab(t, btn) {
+if(t!=='sales')lastReceiptQuick98=null;
 document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
 document.querySelectorAll('#nav-menu .nav-btn').forEach(b => b.classList.remove('active'));
 document.getElementById('tab-' + t).classList.add('active');
@@ -1476,7 +1478,12 @@ async function singleWrite(name,fn){
  runningActions.add(name);
  try{return await fn()}finally{runningActions.delete(name)}
 }
-async function submitSales(){return singleWrite('sale',commitSale)}
+async function submitSales(){
+ return singleWrite('sale',async()=>{
+  const b=elBy('s-submit-invoice');b.disabled=true;
+  try{return await commitSale()}finally{b.disabled=false}
+ })
+}
 async function commitSale() {
 const warehouse = document.getElementById('s-warehouse').value;
 const client = str_(document.getElementById('s-client').value);
@@ -1567,13 +1574,91 @@ hideClientWarning();
 calcTotals();
 const wasEdit = !!pendingEditSaleIds;
 pendingEditSaleIds = null;elBy("editNotice").hidden=true;
-await refreshDataOnly({ clients: wasEdit ? true : client, stock: wasEdit || touchesMain(warehouse), analytics: true });
-renderLastInvoiceActions();
+startQuickReceipt98(lastSubmittedInvoiceGroup);
+renderLastInvoiceActions();hideL();
+await refreshDataOnly({ clients: wasEdit ? true : client, stock: wasEdit || touchesMain(warehouse), analytics: true, quiet: true });
 
 /* ✅ تحديث جدول عرض الفواتير المفتوح حاليًا (لو موجود) عشان تظهر التعديلات فورًا بدل ما يفضل البحث القديم ظاهر */
-if (typeof currentInvoiceRefreshFn === 'function') { try { await currentInvoiceRefreshFn(); } catch (refErr) {} }
+if (typeof currentInvoiceRefreshFn === 'function') { try { await currentInvoiceRefreshFn(true); } catch (refErr) {} }
 } catch (e) { errH(e); }
 }
+// V9.8: Fast native 80 mm receipt. Never rasterize a normal print or wait for fonts/PDF.
+function startQuickReceipt98(g){
+ const q={group:g,until:Date.now()+30000,extra:null,fresh:null};
+ lastReceiptQuick98=q;
+ // Refresh the server-confirmed details in parallel; the new sale's confirmed
+ // amounts can already print when the response is still in flight.
+ const copy={...g,items:g.items.map(x=>({...x}))};
+ readReceipt96(copy).then(extra=>{
+  if(lastReceiptQuick98!==q||lastSubmittedInvoiceGroup!==g)return;
+  q.extra=extra;q.fresh=copy;
+  Object.assign(g,copy);
+  renderLastInvoiceActions();
+ }).catch(()=>{ /* keep saved invoice amounts, never substitute stale account balances */ });
+}
+function receipt80Markup98(g,extra){
+ const money=n=>esc(num_(n).toFixed(2));
+ const line=(name,value)=>`<div class="kv"><span>${esc(name)}</span><b>${esc(value)}</b></div>`;
+ const rows=g.items.map((i,k)=>{
+  const quantity=(num_(i.carton)?num_(i.carton)+' كرتونة':'')+(num_(i.carton)&&num_(i.piece)?' + ':'')+(num_(i.piece)?num_(i.piece)+' قطعة':'');
+  const due=((num_(i.carton)+num_(i.piece))*cents96(i.price))/100;
+  return `<section class="item"><div class="name">${k+1}. ${esc(i.product)}</div><div class="kv"><span>${esc(quantity)} × ${money(i.price)}</span><b>${money(due)} ج.م</b></div></section>`
+ }).join('');
+ const subtotal=g.items.reduce((a,i)=>a+(num_(i.carton)+num_(i.piece))*cents96(i.price),0)/100;
+ const discount=Math.max(0,(cents96(subtotal)-cents96(g.totalInvoice))/100);
+ return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc('فاتورة - '+g.client)}</title><style>
+ *{box-sizing:border-box} html,body{margin:0;padding:0;background:#fff;color:#000;font:13px Arial,Tahoma,sans-serif}
+ .print-tools{padding:10px;text-align:center;background:#e8f0f4}.print-tools button{font:bold 15px Arial,Tahoma,sans-serif;padding:10px 20px;cursor:pointer}
+ #receipt80{width:72mm;max-width:100%;margin:0 auto;padding:0;overflow-wrap:anywhere;line-height:1.35}
+ .heading{text-align:center;border-bottom:2px solid #000;padding:2mm 0 1.5mm}.heading h1{font-size:20px;margin:0 0 1mm}.heading p{margin:1mm 0;font-size:11px}
+ .meta{padding:2mm 0}.kv{display:flex;justify-content:space-between;gap:2mm;align-items:baseline;margin:1mm 0}.kv b{text-align:left;min-width:0}
+ .item{border-top:1px dashed #333;padding:1.5mm 0;break-inside:avoid}.name{font-weight:700;font-size:13px}
+ .total{border-top:2px solid #000;padding:1.5mm 0;break-inside:avoid}.grand{font-size:16px;font-weight:bold}
+ .account{border-top:1px dashed #000;padding:1mm 0;font-size:11px}.footer{text-align:center;border-top:1px dashed #000;padding:2mm 0;font-size:11px}
+ @page{size:80mm 200mm;margin:4mm}
+ @media print{.print-tools{display:none!important}html,body{width:72mm;margin:0;padding:0}#receipt80{width:72mm;max-width:none;margin:0} }
+ </style><style id="receipt80-page"></style></head><body>
+ <div class="print-tools"><button id="receipt80-print" type="button">🖨️ طباعة 80 مم</button><button id="receipt80-close" type="button">إغلاق</button></div>
+ <main id="receipt80"><header class="heading"><h1>أبو يونس</h1><strong>فاتورة مبيعات</strong><p>الإدارة: علاء اسامة</p><p dir="ltr">01009253287 - 01114660510</p><p>تلبنت قيصر بجوار مسجد سعد رسلان</p><p>${esc(new Date(g.timestamp).toLocaleString('ar-EG'))}</p></header>
+ <section class="meta">${line('العميل',g.client)}${line('المخزن',g.warehouse)}${g.gov?line('المحافظة',g.gov):''}${g.phone?line('الهاتف',g.phone):''}${g.agent?line('المندوب',g.agent):''}</section>
+ ${rows}<section class="total">${discount?line('قبل الخصم',money(subtotal)+' ج.م')+line('الخصم',money(discount)+' ج.م'):''}<div class="kv grand"><span>الإجمالي</span><b>${money(g.totalInvoice)} ج.م</b></div>${line('المدفوع',money(g.paid)+' ج.م')}${line('متبقي الفاتورة قبل التسوية',money(g.invoiceDebt)+' ج.م')}</section>
+ ${extra?`<section class="account">${line('رصيد دائن للعميل',money(extra.credit)+' ج.م')}${line('إجمالي المديونية الكلية',money(extra.totalDebt)+' ج.م')}${line('آخر سداد',extra.lastPaymentText)}</section>`:'<div class="account">رصيد الحساب الكلي: راجع كشف حساب العميل.</div>'}
+ <div class="footer">شكراً لتعاملكم معنا</div></main></body></html>`
+}
+function printReceipt80Window98(w,g,extra){
+ if(w.closed)return;
+ const d=w.document;d.open();d.write(receipt80Markup98(g,extra));d.close();
+ const size=()=>{
+  const r=d.getElementById('receipt80'),page=d.getElementById('receipt80-page');
+  const h=Math.max(45,Math.ceil(r.getBoundingClientRect().height*25.4/96)+8);
+  page.textContent='@page{size:80mm '+Math.min(1200,h)+'mm;margin:4mm}';
+ };
+ const run=()=>{size();w.focus();w.print()};
+ d.getElementById('receipt80-print').onclick=run;
+ d.getElementById('receipt80-close').onclick=()=>w.close();
+ w.addEventListener('beforeprint',size);
+ // All resources are inline and use system fonts; request printing immediately.
+ run()
+}
+function printReceipt80(g,useNew=false){
+ if(!g)return;
+ const w=window.open('','_blank','width=430,height=740');
+ if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
+ const q=lastReceiptQuick98;
+ if(useNew&&q?.group===g&&Date.now()<=q.until){
+  printReceipt80Window98(w,q.fresh||g,q.extra);
+  return;
+ }
+ // Older invoices must be refreshed so returns/edits from another device are reflected.
+ // No blocking overlay, and no raster / PDF generation.
+ w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فاتورة</title><p style="font:14px Arial">جاري تحديث بيانات الفاتورة…</p></html>');w.document.close();
+ const copy={...g,items:g.items.map(x=>({...x}))};
+ readReceipt96(copy).then(extra=>printReceipt80Window98(w,copy,extra)).catch(e=>{
+  if(!w.closed)w.close();toast(e.message||'تعذر تحديث الفاتورة',true)
+ });
+}
+function printLastInvoice80(){printReceipt80(lastSubmittedInvoiceGroup,true)}
+
 function renderLastInvoiceActions() {
 const box = document.getElementById('last-invoice-actions');
 const g = lastSubmittedInvoiceGroup;
@@ -1582,8 +1667,8 @@ box.style.display = 'block';
 box.innerHTML = `
 <div style="color:var(--muted); font-size:13px; margin-bottom:8px;">آخر فاتورة لـ <b style="color:var(--accent2)">${esc(g.client)}</b> — الإجمالي ${g.totalInvoice.toFixed(2)} ج.م، المديونية ${g.invoiceDebt.toFixed(2)} ج.م</div>
 <div class="btn-group">
-<button class="btn-ghost" onclick="printLastInvoice()">🖨️ طباعة</button>
-<button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF</button>
+<button type="button" class="btn-ghost" onclick="printLastInvoice80()" style="background:#08685f;color:white">🖨️ طباعة 80 مم</button>
+<button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF / مقاسات</button>
 <button style="background:#25D366; color:#fff; width:auto; margin:0; padding:8px 14px;" onclick="sendInvoiceWhatsapp(lastSubmittedInvoiceGroup)">📲 واتساب</button>
 </div>
 `;
@@ -1906,18 +1991,18 @@ return Object.values(groups).sort((a, b) => new Date(b.timestamp) - new Date(a.t
 }
 let currentInvoiceRefreshFn = null;
 /* ✅ التعديل 2: إزالة زر ↩️ مرتجع من جدول المبيعات */
-async function searchDate() {
+async function searchDate(quiet=false) {
 const dt = document.getElementById('search-date').value;
 if (!dt) return;
-showL();
+if(!quiet)showL();
 let res = [];
 try {
 const { startISO, endISO } = dayRangeISO(dt);
 const { data, error } = await paged(sb.from('sales').select('id,created_at,client_name,governorate,phone,agent,warehouse_name,product_name,carton,piece,price,line_due,total_invoice,paid,invoice_debt,discount,invoice_group_id').gte('created_at', startISO).lt('created_at', endISO).order('created_at', { ascending: false }));
 if (error) throw error;
 res = (data || []).map(mapSaleRow);
-} catch (e) { hideL(); return errH(e); }
-hideL();
+} catch (e) { if(!quiet)hideL(); return quiet?toast(e.message||e,true):errH(e); }
+if(!quiet)hideL();
 currentInvoiceGroups = groupSalesIntoInvoices(res);
 currentInvoiceRefreshFn = searchDate;
 document.getElementById('date-results').innerHTML = currentInvoiceGroups.length ? currentInvoiceGroups.map((g, idx) => `<tr>
@@ -1931,7 +2016,7 @@ document.getElementById('date-results').innerHTML = currentInvoiceGroups.length 
 <td>
 <div class="btn-group">
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
-<button class="btn-ghost" onclick="printInvoice(${idx})">️ طباعة</button>
+<button class="btn-ghost" onclick="printReceipt80(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
 <button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
@@ -2149,6 +2234,7 @@ async function readReceipt96(g){
  return {totalDebt:num_(data.debt),credit:num_(data.credit),lastPaymentText:lp?num_(lp.amount).toFixed(2)+' ج.م بتاريخ '+new Date(lp.created_at).toLocaleDateString('ar-EG'):CURRENT_ROLE==='admin'?'لا يوجد سداد مسجل':'غير متاح للمندوب'};
 }
 async function reloadLastReceipt(){
+ lastReceiptQuick98=null;
  const g=lastSubmittedInvoiceGroup;if(!g)return;
  try{await readReceipt96(g)}catch(e){if(lastSubmittedInvoiceGroup===g)lastSubmittedInvoiceGroup=null}
  renderLastInvoiceActions()
@@ -2345,17 +2431,17 @@ const first = new Date(now.getFullYear(), now.getMonth() - offsetMonths, 1);
 const nextFirst = new Date(now.getFullYear(), now.getMonth() - offsetMonths + 1, 1);
 return { startISO: first.toISOString(), endISO: nextFirst.toISOString(), label: `${ARABIC_MONTHS[first.getMonth() + 1]} ${first.getFullYear()}` };
 }
-async function loadClientInvoicesByMonth() {
+async function loadClientInvoicesByMonth(quiet=false) {
 if (!currentClientSearched) return;
 const { startISO, endISO, label } = monthRangeISO(clientInvoiceMonthOffset);
-showL();
+if(!quiet)showL();
 try {
 const { data, error } = await paged(sb.from('sales').select('id,created_at,client_name,governorate,phone,agent,warehouse_name,product_name,carton,piece,price,line_due,total_invoice,paid,invoice_debt,discount,invoice_group_id').eq('client_name', currentClientSearched).gte('created_at', startISO).lt('created_at', endISO).order('created_at', { ascending: false }));
 if (error) throw error;
-hideL();
+if(!quiet)hideL();
 renderClientInvoiceGroups((data || []).map(mapSaleRow), label);
 currentInvoiceRefreshFn = loadClientInvoicesByMonth;
-} catch (e) { errH(e); }
+} catch (e) { if(quiet)toast(e.message||e,true);else errH(e); }
 }
 function clientPrevMonth() {
 clientInvoiceMonthOffset++;
@@ -2365,21 +2451,21 @@ function clientNextMonth() {
 if (clientInvoiceMonthOffset > 0) { clientInvoiceMonthOffset--; loadClientInvoicesByMonth(); }
 else toast("أنت بالفعل في الشهر الحالي");
 }
-async function searchClientInvoicesByDateRange() {
+async function searchClientInvoicesByDateRange(quiet=false) {
 if (!currentClientSearched) return;
 const from = document.getElementById('c-inv-from').value;
 const to = document.getElementById('c-inv-to').value;
 if (!from || !to) return toast("اختر تاريخ البداية والنهاية", true);
-showL();
+if(!quiet)showL();
 try {
 const { startISO } = dayRangeISO(from);
 const { endISO } = dayRangeISO(to);
 const { data, error } = await paged(sb.from('sales').select('id,created_at,client_name,governorate,phone,agent,warehouse_name,product_name,carton,piece,price,line_due,total_invoice,paid,invoice_debt,discount,invoice_group_id').eq('client_name', currentClientSearched).gte('created_at', startISO).lt('created_at', endISO).order('created_at', { ascending: false }));
 if (error) throw error;
-hideL();
+if(!quiet)hideL();
 renderClientInvoiceGroups((data || []).map(mapSaleRow), `من ${from} إلى ${to}`);
 currentInvoiceRefreshFn = searchClientInvoicesByDateRange;
-} catch (e) { errH(e); }
+} catch (e) { if(quiet)toast(e.message||e,true);else errH(e); }
 }
 /* ✅ التعديل 2: إزالة زر ↩️ مرتجع من فواتير العميل */
 function renderClientInvoiceGroups(rows, label) {
@@ -2395,7 +2481,7 @@ document.getElementById('c-invoices-tbody').innerHTML = currentInvoiceGroups.len
 <td>
 <div class="btn-group">
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
-<button class="btn-ghost" onclick="printInvoice(${idx})">️ طباعة</button>
+<button class="btn-ghost" onclick="printReceipt80(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
 <button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
