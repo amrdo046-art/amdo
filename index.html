@@ -1705,7 +1705,7 @@ async function restorePrinter99(){
  if(!api?.getDevices||!id)return;
  try{const devices=await api.getDevices();if(!bleDevice99&&!bleBusy99)bleDevice99=devices.find(d=>d.id===id)||null}catch{}
 }
-function clearPrinterLink99(){try{bleDevice99?.gatt?.disconnect()}catch{}bleChannel99=null;bleDevice99=null}
+function clearPrinterLink99(forget=false){try{bleDevice99?.gatt?.disconnect()}catch{}bleChannel99=null;if(forget)bleDevice99=null}
 async function connectPrinter99(force=false,apiOverride=null,status=null){
  const api=apiOverride||bleAPI99();
  if(!api?.requestDevice)throw Error('unsupported');
@@ -1723,16 +1723,22 @@ async function connectPrinter99(force=false,apiOverride=null,status=null){
  bleChannel99=null;
  if(!device?.gatt)throw Error('unsupported');
  if(status)status('جاري الاتصال بالطابعة: '+(device.name||'Bluetooth')+'…');
- const attempt=device.gatt.connect();
  let server;
- try{server=await deadline914(attempt,12000,'connect')}
- catch(e){if(e.message==='connect-timeout')Promise.resolve(attempt).then(()=>{if(bleDevice99!==device)try{device.gatt.disconnect()}catch{}},()=>{});throw e}
+ for(let tryNo=1;;tryNo++){
+  try{server=await deadline914(device.gatt.connect(),8000,'connect');break}
+  catch(e){
+   try{device.gatt.disconnect()}catch{}
+   if(tryNo>=2)throw e;
+   if(status)status('إعادة محاولة الاتصال بالطابعة…');
+   await new Promise(resolve=>setTimeout(resolve,800));
+  }
+ }
  if(status)status('جاري التحقق من خدمة إرسال الطباعة…');
  for(const [id,out] of bleProfiles99)try{
   const service=await deadline914(server.getPrimaryService(id),2000,'service'),ch=await deadline914(service.getCharacteristic(out),2000,'service');
   if(ch.properties.write||ch.properties.writeWithoutResponse){bleChannel99=ch;break}
  }catch{}
- if(!bleChannel99){clearPrinterLink99();throw Error('unsupported')}
+ if(!bleChannel99){clearPrinterLink99(true);throw Error('unsupported')}
  savePreference99('alaa.ble.printer99',device.id);
  return bleChannel99;
 }
@@ -1957,13 +1963,16 @@ function confirmTextPrinter99(profileOverride=null,statusOverride=null,confirmOv
  setPrintMode99('text',status);status('تم اعتماد النص المباشر لهذه الطابعة. زر الطباعة يرسل النص دون صورة.');
 }
 async function sendBluetooth99(ch,bytes){
- // Keep the established conservative packet size and pacing: no speculative MTU changes or retries.
- for(let p=0;p<bytes.length;p+=20){
-  const packet=bytes.subarray(p,p+20);
-  if(ch.properties.write&&ch.writeValueWithResponse)await deadline914(ch.writeValueWithResponse(packet),8000,'write');
-  else if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse){
-   await deadline914(ch.writeValueWithoutResponse(packet),8000,'write');await new Promise(resolve=>setTimeout(resolve,12));
-  }else await deadline914(ch.writeValue(packet),8000,'write')
+ // Prefer write-without-response with larger packets; fall back to 20 bytes only if the first packet is rejected.
+ const fast=ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse;
+ const write=packet=>deadline914(fast?ch.writeValueWithoutResponse(packet):ch.writeValueWithResponse?ch.writeValueWithResponse(packet):ch.writeValue(packet),8000,'write');
+ let size=100;
+ for(let p=0;p<bytes.length;){
+  const packet=bytes.subarray(p,p+size);
+  try{await write(packet)}
+  catch(e){if(p===0&&size>20){size=20;continue}throw e}
+  p+=packet.length;
+  if(fast)await new Promise(resolve=>setTimeout(resolve,size>20?20:8));
  }
 }
 // Every preview uses a semantic snapshot of its printable content; never serialize UI or scripts.
