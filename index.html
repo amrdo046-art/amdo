@@ -294,7 +294,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>المباع من تاريخ (اختياري)</label><input type="date" id="pe-from"></div>
 <div><label>إلى تاريخ (اختياري)</label><input type="date" id="pe-to"></div>
 </div>
-<div class="btn-group" style="margin-top:12px;"><button class="btn-ghost" onclick="exportProductsReport('print')">🖨️ طباعة</button><button onclick="exportProductsReport('pdf')">📄 حفظ PDF</button></div>
+<div class="btn-group" style="margin-top:12px;"><button class="btn-ghost" onclick="exportProductsReport('print')">🖨️ طباعة A4</button><button class="btn-ghost" onclick="exportProductsReport('80')">إيصال 80 مم</button><button onclick="exportProductsReport('pdf')">📄 معاينة / PDF</button></div>
 </div>
 </div>
 </div>
@@ -750,7 +750,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div class="grid">
 <div><label>اختر الليستة</label><select id="plb-list" onchange="loadProductListItems()"></select><button class="btn-ghost-danger" onclick="chooseErase('plb-list','list')">تحديد وحذف عدة قوائم منتجات</button></div>
 </div>
-<div class="btn-group"><button class="btn-ghost" onclick="exportProductList('print')">🖨️ طباعة</button><button class="btn-ghost" onclick="exportProductList('pdf')">📄 حفظ PDF</button></div>
+<div class="btn-group"><button class="btn-ghost" onclick="exportProductList('print')">🖨️ طباعة A4</button><button class="btn-ghost" onclick="exportProductList('80')">إيصال 80 مم</button><button class="btn-ghost" onclick="exportProductList('pdf')">📄 معاينة / PDF</button></div>
 <button class="btn-danger" onclick="deleteProductList()">🗑️ حذف الليستة دي بالكامل (مع كل منتجاتها)</button>
 <div id="plb-results" style="margin-top:12px;"></div>
 </div>
@@ -904,7 +904,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.10 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.11 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1671,13 +1671,14 @@ async function restorePrinter99(){
  try{const devices=await api.getDevices();if(!bleDevice99&&!bleBusy99)bleDevice99=devices.find(d=>d.id===id)||null}catch{}
 }
 function clearPrinterLink99(){try{bleDevice99?.gatt?.disconnect()}catch{}bleChannel99=null;bleDevice99=null}
-async function connectPrinter99(force=false){
- const api=bleAPI99();
+async function connectPrinter99(force=false,apiOverride=null){
+ const api=apiOverride||bleAPI99();
  if(!api?.requestDevice)throw Error('unsupported');
  if(force||!bleDevice99){
   textTest99=null;
   // The native chooser is the only first-time permission step; do not choose an unapproved printer.
-  const selected=await api.requestDevice({filters:bleProfiles99.map(([id])=>({services:[id]})),optionalServices:bleProfiles99.map(([id])=>id)});
+  let selected=await api.requestDevice({filters:bleProfiles99.map(([id])=>({services:[id]})),optionalServices:bleProfiles99.map(([id])=>id)});
+  if(apiOverride&&apiOverride!==bleAPI99()&&bleAPI99()?.getDevices)try{selected=(await bleAPI99().getDevices()).find(x=>x.id===selected.id)||selected}catch{}
   if(bleDevice99&&bleDevice99!==selected)clearPrinterLink99();
   bleDevice99=selected;bleChannel99=null;
  }
@@ -1736,13 +1737,14 @@ function receiptLines99(g,extra){
  add('شكراً لتعاملكم معنا',false,true);
  return lines;
 }
-function receiptRaster99(g,extra,width,compact=preference99("alaa.ble.mode99")!=="compat"){
+function receiptRaster99(g,extra,width,compact=preference99("alaa.ble.mode99")!=="compat"){return receiptRowsRaster99(receiptLines99(g,extra),width,compact)}
+function receiptRowsRaster99(rows,width,compact=true){
  // Native Canvas shapes Arabic locally. No HTML→PDF conversion, DOM clone, image loads, or external fonts.
  const canvas=document.createElement('canvas');canvas.width=width;
  let ctx=canvas.getContext('2d',{willReadFrequently:true});
  const fontSize=Math.max(20,Math.round(width*0.044)),lineHeight=fontSize+6,pad=8,max=width-2*pad,lines=[];
  const setFont=b=>{ctx.font=(b?'bold ':'')+fontSize+'px Arial, Tahoma, sans-serif';ctx.direction='rtl'};
- for(const row of receiptLines99(g,extra)){
+ for(const row of rows){
   setFont(row.bold);let line='';
   for(const word of row.t.split(/\s+/)){
    const trial=line?line+' '+word:word;
@@ -1834,33 +1836,34 @@ function receiptTextRows99(rows,width,profile){
 }
 function printerTextKey99(device){return 'alaa.ble.text99.'+device.id}
 function verifiedTextProfile99(device){const p=preference99(printerTextKey99(device));return ['raw','epson'].includes(p)?p:null}
-function setPrintMode99(mode){
+function setPrintMode99(mode,statusOverride=null){
  if(bleBusy99||!['text','fast','compat'].includes(mode))return;
  savePreference99('alaa.ble.mode99',mode);
- printerStatus99(mode==='text'?'وضع النص المباشر: يلزم اختبار عربي صحيح مرة واحدة لكل طابعة.':mode==='fast'?'تم اختيار الصورة السريعة.':'تم اختيار صورة التوافق الكامل.');
+ (statusOverride||printerStatus99)(mode==='text'?'وضع النص المباشر: يلزم اختبار عربي صحيح مرة واحدة لكل طابعة.':mode==='fast'?'تم اختيار الصورة السريعة.':'تم اختيار صورة التوافق الكامل.');
 }
-async function testTextPrinter99(){
+async function testTextPrinter99(profileOverride=null,statusOverride=null,widthOverride=null,apiOverride=null){
  if(bleBusy99)return;
- bleBusy99=true;printButtons99(true);textTest99=null;let started=false;
+ bleBusy99=true;printButtons99(true);textTest99=null;let started=false;const status=statusOverride||printerStatus99;
  try{
-  const profile=textProfile99(),channel=await connectPrinter99();
+  const profile=profileOverride==='epson'?'epson':profileOverride==='raw'?'raw':textProfile99(),channel=await connectPrinter99(false,apiOverride);
   const test=[{t:'اختبار نص عربي - ليس فاتورة',center:true,bold:true},{t:'العميل: محمد أحمد علي'},{t:'فاتورة مبيعات / المخزن الرئيسي'},{t:'1. بطارية 12V موديل AB-24'},{t:'2 قطعة × 123.45 = 246.90 ج.م'},{t:'التاريخ: 24/12/2026 17:30'},{t:'────────────────────',center:true},{t:'الإجمالي: 246.90 ج.م',bold:true},{t:'المدفوع: 50.00 ج.م'},{t:'المتبقي: 196.90 ج.م'},{t:'شكراً لتعاملكم معنا',center:true}];
-  const pref=Number(preference99('alaa.print.dots')),width=[480,512,576].includes(pref)?pref:576;
+  const pref=Number(widthOverride??preference99('alaa.print.dots')),width=[480,512,576].includes(pref)?pref:576;
   const bytes=receiptTextRows99(test,width,profile);
   started=true;await sendBluetooth99(channel,bytes);
   textTest99={id:bleDevice99.id,profile};
-  printerStatus99('راجع ورقة الاختبار: محمد أحمد علي، 123.45 و246.90 و196.90، واتجاه الحروف والترتيب. اضغط تأكيد النص فقط إذا كل شيء صحيح.');
+  status('راجع ورقة الاختبار: محمد أحمد علي، 123.45 و246.90 و196.90، واتجاه الحروف والترتيب. اضغط تأكيد النص فقط إذا كل شيء صحيح.');
  }catch(e){
   if(started)clearPrinterLink99();
-  printerStatus99('لم يكتمل اختبار النص؛ راجع الورقة ثم أعد الاختبار يدويًا.',true);
+  status('لم يكتمل اختبار النص؛ راجع الورقة ثم أعد الاختبار يدويًا.',true);
  }finally{bleBusy99=false;printButtons99(false)}
 }
-function confirmTextPrinter99(){
+function confirmTextPrinter99(profileOverride=null,statusOverride=null,confirmOverride=null){
  if(bleBusy99)return;
- if(!textTest99||!bleDevice99||textTest99.id!==bleDevice99.id||textTest99.profile!==textProfile99()){printerStatus99('اطبع اختبار النص لهذا الترميز والطابعة أولاً.',true);return}
- if(!confirm('هل خرجت ورقة الاختبار كاملة، وكل الحروف العربية متصلة وبالترتيب الصحيح، والأرقام كما هي؟'))return;
+ const status=statusOverride||printerStatus99,profile=profileOverride==='raw'||profileOverride==='epson'?profileOverride:textProfile99();
+ if(!textTest99||!bleDevice99||textTest99.id!==bleDevice99.id||textTest99.profile!==profile){status('اطبع اختبار النص لهذا الترميز والطابعة أولاً.',true);return}
+ if(!(confirmOverride||confirm)('هل خرجت ورقة الاختبار كاملة، وكل الحروف العربية متصلة وبالترتيب الصحيح، والأرقام كما هي؟'))return;
  savePreference99(printerTextKey99(bleDevice99),textTest99.profile);
- setPrintMode99('text');printerStatus99('تم اعتماد النص المباشر لهذه الطابعة. زر الطباعة يرسل النص دون صورة.');
+ setPrintMode99('text',status);status('تم اعتماد النص المباشر لهذه الطابعة. زر الطباعة يرسل النص دون صورة.');
 }
 async function sendBluetooth99(ch,bytes){
  // Keep the established conservative packet size and pacing: no speculative MTU changes or retries.
@@ -1871,6 +1874,101 @@ async function sendBluetooth99(ch,bytes){
    await ch.writeValueWithoutResponse(packet);await new Promise(resolve=>setTimeout(resolve,12));
   }else await ch.writeValue(packet)
  }
+}
+// Every preview uses a semantic snapshot of its printable content; never serialize UI or scripts.
+function printableRows99(root){
+ const rows=[],blockTags=new Set(['DIV','P','SECTION','ARTICLE','HEADER','FOOTER','H1','H2','H3','H4','H5','H6','LI','UL','OL','DL','DT','DD','FIELDSET','LABEL','ADDRESS','HR','TABLE','PRE']);
+ const excludedTags=new Set(['SCRIPT','STYLE','BUTTON','INPUT','SELECT','TEXTAREA','DATALIST','OPTION','SVG','IMG','CANVAS','NOSCRIPT','TEMPLATE']);
+ const cls=(e,c)=>e.classList?.contains(c)||false;
+ const skip=(e,keepHeader=false)=>{
+  if(excludedTags.has(e.tagName)||e.hidden||e.hasAttribute?.('hidden')||['toolbar','noprint','ticketLabel','batchTools','pick'].some(c=>cls(e,c)))return true;
+  if(e.id==='rmbar'||e.id==='paperControls'||e.style?.display==='none'||e.style?.visibility==='hidden')return true;
+  // Thermal preview hides its generated header/ordinal cells; they are needed for text labels.
+  if(!keepHeader&&!cls(e,'skipCell')&&!cls(e,'rowTitle'))try{
+   const st=e.ownerDocument.defaultView.getComputedStyle(e);if(st.display==='none'||st.visibility==='hidden')return true;
+  }catch{}
+  return false;
+ };
+ const clean=t=>String(t??'').replace(/[\r\n\t]+/g,' ').replace(/ +/g,' ').trim();
+ function text(e,keepHeader=false){
+  if(e.nodeType===3)return e.nodeValue||'';
+  if(e.nodeType!==1||skip(e,keepHeader))return '';
+  if(e.tagName==='BR')return ' ';
+  return Array.from(e.childNodes||[]).map(c=>text(c,keepHeader)).join('');
+ }
+ function emit(t,bold=false,center=false){const v=clean(t);if(v)rows.push({t:v,bold,center})}
+ const centered=e=>/^H[12]$/.test(e.tagName)||cls(e,'title')||cls(e,'invoice-title')||cls(e,'footer')||e.style?.textAlign==='center';
+ const strong=e=>/^H[1-6]$/.test(e.tagName)||e.tagName==='LABEL'||cls(e,'title')||cls(e,'invoice-title')||cls(e,'total-item');
+ function tableRows(table){
+  const all=Array.from(table.rows||[]),header=table.tHead?Array.from(table.tHead.rows):all[0]?.querySelector?.('th')?[all[0]]:[];
+  const grid=[];
+  // Rowspan/colspan headings retain labels for each numeric field, e.g. stock vs sold.
+  for(let j=0;j<header.length;j++){
+   grid[j]??=[];let k=0;
+   for(const c of Array.from(header[j].cells||[])){
+    while(grid[j][k]!==undefined)k++;
+    const v=cls(c,'noprint')?'':clean(text(c,true)),w=Math.max(1,c.colSpan||1),h=Math.max(1,c.rowSpan||1);
+    for(let dy=0;dy<h;dy++){grid[j+dy]??=[];for(let dx=0;dx<w;dx++)grid[j+dy][k+dx]=v}
+    k+=w;
+   }
+  }
+  const headings=Array.from({length:Math.max(0,...grid.map(x=>x.length))},(_,k)=>grid.map(row=>row[k]).filter((v,i,a)=>v&&a.indexOf(v)===i).join(' '));
+  for(const row of all){
+   if(header.includes(row)||skip(row))continue;
+   let k=0,fields=[];
+   for(const c of Array.from(row.cells||[])){
+    const index=k,w=Math.max(1,c.colSpan||1);k+=w;
+    if(skip(c))continue;
+    const v=clean(text(c));if(!v)continue;
+    const label=w===1?headings[index]||'':'';
+    const isHeaderCell=c.tagName==='TH',b=isHeaderCell||cls(c,'amount')||cls(c,'lineName');
+    fields.push({t:label&&label!==v?label+': '+v:v,bold:b});
+   }
+   if(fields.length){
+    rows.push({t:'────────────────────',center:true});
+    for(const field of fields)emit(field.t,field.bold||row.parentElement?.tagName==='TFOOT');
+   }
+  }
+ }
+ function visit(e,inheritCenter=false,inheritBold=false){
+  if(e.nodeType!==1||skip(e))return;
+  if(e.tagName==='TABLE'){tableRows(e);return}
+  if(e.tagName==='HR'){emit('────────────────────',false,true);return}
+  const center=inheritCenter||centered(e),bold=inheritBold||strong(e);
+  let buf='';
+  const flush=()=>{emit(buf,bold,center);buf=''};
+  for(const c of Array.from(e.childNodes||[])){
+   if(c.nodeType===3){buf+=c.nodeValue||'';continue}
+   if(c.nodeType!==1||skip(c))continue;
+   if(c.tagName==='BR'){flush();continue}
+   if(blockTags.has(c.tagName)||c.querySelector?.('table')){flush();visit(c,center,bold);continue}
+   const v=text(c);if(v)buf+=(buf&&!/\s$/.test(buf)?' ':'')+v;
+  }
+  flush();
+ }
+ visit(root);
+ if(!rows.length)throw Error('blank');
+ return rows;
+}
+async function printRowsBluetooth99(rows,width,status=printerStatus99,apiOverride=null){
+ if(bleBusy99){status('الطابعة مشغولة بالفعل؛ لم تُرسل نسخة أخرى.');return}
+ bleBusy99=true;printButtons99(true);let started=false;
+ try{
+  const channel=await connectPrinter99(false,apiOverride);
+  const mode=textMode99();let bytes=null,chunks=null;
+  if(mode==='text'){
+   const profile=verifiedTextProfile99(bleDevice99);
+   if(!profile){status('اختبر النص العربي واعتمده مرة واحدة قبل الطباعة؛ لم يُرسل أي مستند.');return}
+   bytes=receiptTextRows99(rows,width,profile);
+  }else chunks=receiptRowsRaster99(rows,width,mode==='fast');
+  started=true;status('جاري الإرسال إلى الطابعة…');
+  if(mode==='compat'){for(const chunk of chunks)await sendBluetooth99(channel,chunk)}
+  else await sendBluetooth99(channel,bytes||joinPrintPackets99(chunks));
+  status('تم إرسال نسخة واحدة؛ راجع خروج الورقة.');
+ }catch(e){
+  if(started||e.message==='unsupported')clearPrinterLink99();
+  status(started?'انقطع الإرسال. راجع الورقة قبل إعادة الطباعة؛ لن نعيد الإرسال تلقائيًا.':e.message==='text-unsafe'?'المستند يحتوي رموز تحكم غير مسموح بها؛ لم يُرسل شيء.':e.message==='long'?'المستند طويل جدًا. اختر نصًا أو طباعة الجهاز.':e.name==='NotFoundError'?'تم إلغاء اختيار الطابعة.':'تعذر ربط الطابعة. استخدم طباعة الجهاز أو اختر طابعة BLE.');
+ }finally{bleBusy99=false;printButtons99(false)}
 }
 async function printBluetooth99(g,useNew=false){
  if(!g||bleBusy99)return;
@@ -1901,6 +1999,13 @@ async function printBluetooth99(g,useNew=false){
   printerStatus99(reason,true);
  }finally{bleBusy99=false;printButtons99(false)}
 }
+const autoPreview80Seen99=new WeakSet();
+function printVerifiedPreview80(w){
+ if(!w||w.closed||autoPreview80Seen99.has(w)||!android99()||textMode99()!=='text'||bleBusy99||!bleDevice99?.gatt?.connected||!bleChannel99||!verifiedTextProfile99(bleDevice99))return false;
+ const d=w.document,panel=d.getElementById('directPanel'),paper=d.getElementById('paper80'),button=panel?.querySelector('[data-wire="ble"]');
+ if(!panel||panel.hidden||paper?.getAttribute('aria-pressed')!=='true'||!button||button.disabled)return false;
+ autoPreview80Seen99.add(w);button.click();return true;
+}
 function printReceiptSmart99(g,useNew=false){return android99()?printBluetooth99(g,useNew):printReceipt80(g,useNew)}
 if(typeof navigator!=='undefined')restorePrinter99();
 
@@ -1916,43 +2021,60 @@ box.innerHTML = `
 <div class="btn-group">
 <button type="button" class="btn-ghost" data-ble99 onclick="printLastInvoice80()" ${bleBusy99?'disabled':''} style="background:#08685f;color:white">🖨️ طباعة 80 مم</button>
  ${android99()? `<button type="button" class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="selectPrinter99()">ربط/تغيير الطابعة</button><button type="button" class="btn-ghost" onclick="printReceipt80(lastSubmittedInvoiceGroup,true)">طباعة من الجهاز</button><div id="ble99-status" style="font-size:12px" role="status">اختر طابعة BLE أول مرة فقط إذا طلب المتصفح.</div><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px"><label>ترميز اختبار النص: <select id="ble99-encoding" data-ble99><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button type="button" class="btn-ghost" data-ble99 onclick="testTextPrinter99()">اختبار نص عربي</button><button type="button" class="btn-ghost" data-ble99 onclick="confirmTextPrinter99()">تأكيد النص</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('text')">نص مباشر</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('fast')">صورة سريعة</button><button type="button" class="btn-ghost" data-ble99 onclick="setPrintMode99('compat')">صورة متوافقة</button></div>` : ''}
+<button type="button" class="btn-ghost" onclick="printLastInvoice()">🖨️ طباعة A4</button>
 <button class="btn-ghost" onclick="exportLastInvoicePDF()">📄 PDF / مقاسات</button>
 <button style="background:#25D366; color:#fff; width:auto; margin:0; padding:8px 14px;" onclick="sendInvoiceWhatsapp(lastSubmittedInvoiceGroup)">📲 واتساب</button>
 </div>
 `;
 }
-function printLastInvoice() {
-if (!lastSubmittedInvoiceGroup) return;
-const g = lastSubmittedInvoiceGroup;
-const dateFormatted = new Date(g.timestamp).toLocaleString('ar-EG');
-showL();
-fetchInvoiceExtra(g).then(extra => {
-hideL();
-const printWindow = window.open('', '_blank', 'width=900,height=700');
-if (!printWindow) { toast("يرجى السماح بفتح النوافذ المنبثقة", true); return; }
-printWindow.document.open();
-printWindow.document.write(buildInvoicePageHTML(g, dateFormatted, extra));
-printWindow.document.close();
-printWindow.onload = function() { setTimeout(() => { printWindow.focus(); printWindow.print(); }, 500); };
-});
+
+// V9.11: direct browser/OS print only. Paper selection and PDF remain separate actions.
+function nativeDocumentPrint910(w){
+ if(!w||w.closed)return;
+ try{w.focus()}catch{}
+ w.print()
 }
-function exportLastInvoicePDF() {
-if (!lastSubmittedInvoiceGroup) return;
-const g = lastSubmittedInvoiceGroup;
-const dateFormatted = new Date(g.timestamp).toLocaleString('ar-EG');
-showL();
-fetchInvoiceExtra(g).then(extra => {
-hideL();
-const pdfWindow = window.open('', '_blank', 'width=900,height=700');
-if (!pdfWindow) { toast("يرجى السماح بفتح النوافذ المنبثقة", true); return; }
-pdfWindow.document.open();
-pdfWindow.document.write(buildInvoicePageHTML(g, dateFormatted, extra));
-pdfWindow.document.close();
-pdfWindow.onload = function() {
-setTimeout(() => { if (pdfWindow.downloadPDF) pdfWindow.downloadPDF(); }, 1500);
-};
-});
+function finishDocumentPrint910(w,mode){
+ if(!w||w.closed)return;
+ setupPrintPreview(w,mode==='print'?'A4':mode==='80'?'80':undefined);
+ if(mode==='print')nativeDocumentPrint910(w);
+ else if(mode==='80')printVerifiedPreview80(w)
 }
+// Load the PDF renderer only on explicit export. Popups no longer wait on a CDN script.
+function ensurePrintPdf910(w=window){
+ if(typeof w.html2pdf==='function')return Promise.resolve();
+ if(w.__alaaPdfLoading910)return w.__alaaPdfLoading910;
+ w.__alaaPdfLoading910=new Promise((resolve,reject)=>{
+  const script=w.document.createElement('script');
+  script.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+  script.async=true;
+  script.onload=()=>typeof w.html2pdf==='function'?resolve():reject(Error('تعذر تحميل أداة PDF'));
+  script.onerror=()=>{script.remove();reject(Error('تعذر تحميل أداة PDF؛ استخدم طباعة ثم حفظ PDF أو حاول مجددًا'))};
+  w.document.head.appendChild(script)
+ }).catch(e=>{delete w.__alaaPdfLoading910;throw e});
+ return w.__alaaPdfLoading910
+}
+async function openInvoiceDocument910(g,mode='preview',useNew=false){
+ if(!g)return;
+ const w=window.open('','_blank','width=900,height=700');
+ if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
+ try{
+  const q=lastReceiptQuick98;
+  let copy,extra;
+  if(mode==='print'&&useNew&&q?.group===g&&Date.now()<=q.until){copy=q.fresh||g;extra=q.extra}
+  else{
+   // History receipts must reflect edits and returns from other devices.
+   w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فاتورة</title><p style="font:14px Arial">جاري تحديث بيانات الفاتورة…</p></html>');w.document.close();
+   copy={...g,items:g.items.map(x=>({...x}))};
+   extra=await readReceipt96(copy)
+  }
+  if(w.closed)return;
+  w.document.open();w.document.write(buildInvoicePageHTML(copy,new Date(copy.timestamp).toLocaleString('ar-EG'),extra));w.document.close();
+  finishDocumentPrint910(w,mode)
+ }catch(e){if(!w.closed)w.close();toast(e.message||'تعذر تجهيز الفاتورة',true)}
+}
+function printLastInvoice(){return openInvoiceDocument910(lastSubmittedInvoiceGroup,'print',true)}
+function exportLastInvoicePDF(){return openInvoiceDocument910(lastSubmittedInvoiceGroup)}
 function normalizeEgyptPhone(phone) {
 let p = phoneDigits(phone);
 if (!p) return '';
@@ -2264,7 +2386,7 @@ document.getElementById('date-results').innerHTML = currentInvoiceGroups.length 
 <td>
 <div class="btn-group">
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
-<button class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="printReceiptSmart99(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
+<button class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="printReceiptSmart99(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" type="button" onclick="printInvoice(${idx})">🖨️ طباعة A4</button><button class="btn-ghost" onclick="printInvoicePreview(${idx})">معاينة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
 <button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
@@ -2401,7 +2523,7 @@ ${num_(g.discount)>0 ? `<div class="totals" style="font-size:12px"><div class="t
 <div class="total-item debt"><strong>المتبقي قبل تسوية الحساب:</strong> ${g.invoiceDebt.toFixed(2)} ج.م</div>
 ${extra ? `<div class="total-item" style="width:100%; border-top:1px dashed #999; margin-top:8px; padding-top:8px; font-size:12px; text-align:left; font-weight:normal;">
 رصيد دائن للعميل: <b>${num_(extra.credit).toFixed(2)} ج.م</b> | إجمالي المديونية الكلية: <b>${num_(extra.totalDebt).toFixed(2)} ج.م</b> | آخر سداد: <b>${esc(extra.lastPaymentText)}</b>
-</div>` : ''}
+</div>` : '<div class="total-item" style="width:100%;font-size:12px;font-weight:normal">رصيد الحساب الكلي: راجع كشف حساب العميل.</div>'}
 </div>
 <div class="footer">شكراً لتعاملكم معنا | هذا المستند صادر من النظام الإلكتروني</div>
 </div>
@@ -2418,7 +2540,7 @@ return `<!DOCTYPE html>
 <title>فاتورة - ${esc(g.client)}</title>
 
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, Arial, sans-serif; }
 @page { size: A4 portrait; margin: 15mm 10mm; }
 body { background: white; color: black; padding: 0; font-size: 13px; line-height: 1.5; }
 .toolbar { background: #f5f5f5; padding: 10px; border-bottom: 1px solid #ddd; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; position: sticky; top: 0; z-index: 100; }
@@ -2502,46 +2624,9 @@ lastPaymentText = `${num_(lp.amount).toFixed(2)} ج.م بتاريخ ${new Date(l
 } catch (e) {}
 return { totalDebt, lastPaymentText };
 }
-async function printInvoice(idx) {
-const g = currentInvoiceGroups[idx];
-if (!g) return;
-const dateFormatted = new Date(g.timestamp).toLocaleString('ar-EG');
-showL();
-const extra = await fetchInvoiceExtra(g);
-hideL();
-const printWindow = window.open('', '_blank', 'width=900,height=700');
-if (!printWindow) { toast("يرجى السماح بفتح النوافذ المنبثقة", true); return; }
-printWindow.document.open();
-printWindow.document.write(buildInvoicePageHTML(g, dateFormatted, extra));
-printWindow.document.close();
-printWindow.onload = function() { setTimeout(() => { printWindow.focus(); printWindow.print(); }, 500); };
-}
-async function exportInvoicePDF(idx) {
-const g = currentInvoiceGroups[idx];
-if (!g) return;
-const dateFormatted = new Date(g.timestamp).toLocaleString('ar-EG');
-showL();
-const extra = await fetchInvoiceExtra(g);
-hideL();
-const pdfWindow = window.open('', '_blank', 'width=900,height=700');
-if (!pdfWindow) { toast("يرجى السماح بفتح النوافذ المنبثقة", true); return; }
-pdfWindow.document.open();
-pdfWindow.document.write(buildInvoicePageHTML(g, dateFormatted, extra));
-pdfWindow.document.close();
-pdfWindow.onload = function() {
-setTimeout(() => {
-if (pdfWindow.downloadPDF) pdfWindow.downloadPDF();
-else {
-const element = pdfWindow.document.getElementById('invoice-content');
-if (element && pdfWindow.html2pdf) {
-const filename = invoiceFileBaseName(g) + '.pdf';
-const opt = { margin: [10, 10, 10, 10], filename, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scrollX:0, scrollY:0, scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true } };
-pdfWindow.html2pdf().set(opt).from(element).save().then(() => toast("تم التصدير ✓")).catch(err => toast("فشل: " + err.message, true));
-}
-}
-}, 1500);
-};
-}
+function printInvoice(idx){return openInvoiceDocument910(currentInvoiceGroups[idx],'print')}
+function printInvoicePreview(idx){return openInvoiceDocument910(currentInvoiceGroups[idx])}
+function exportInvoicePDF(idx){return openInvoiceDocument910(currentInvoiceGroups[idx])}
 /* ✅ التعديل 1: حذف الفاتورة يستخدم JSON.stringify */
 async function deleteInvoiceAt(idx) {
 const group = currentInvoiceGroups[idx];
@@ -2729,7 +2814,7 @@ document.getElementById('c-invoices-tbody').innerHTML = currentInvoiceGroups.len
 <td>
 <div class="btn-group">
 <button class="btn-ghost" onclick="editInvoice(${idx})">✏️ تعديل</button>
-<button class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="printReceiptSmart99(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" onclick="printInvoice(${idx})">معاينة</button>
+<button class="btn-ghost" data-ble99 ${bleBusy99?'disabled':''} onclick="printReceiptSmart99(currentInvoiceGroups[${idx}])">🖨️ طباعة 80 مم</button><button class="btn-ghost" type="button" onclick="printInvoice(${idx})">🖨️ طباعة A4</button><button class="btn-ghost" onclick="printInvoicePreview(${idx})">معاينة</button>
 <button class="btn-ghost" onclick="exportInvoicePDF(${idx})">📄 PDF</button>
 <button class="btn-danger" data-kind="invoice" data-target="${esc(JSON.stringify(g.items.map(it=>it.id)))}" onclick="deleteInvoiceAt(${idx})">🗑️ حذف</button>
 </div>
@@ -3810,9 +3895,8 @@ return `<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>تقرير المنتجات</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, Arial, sans-serif; }
 @page { size: A4 portrait; margin: 15mm 10mm; }
 body { background: white; color: black; font-size: 13px; line-height: 1.5; }
 .toolbar { background: #f5f5f5; padding: 10px; border-bottom: 1px solid #ddd; display: flex; gap: 10px; justify-content: center; position: sticky; top: 0; }
@@ -3854,11 +3938,14 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <tfoot><tr><td colspan="3">الإجمالي (${rows.length} منتج)</td><td>${fmt(tot.sc)}</td><td>${fmt(tot.sp)}</td><td>${fmt(tot.oc)}</td><td>${fmt(tot.op)}</td><td class="noprint"></td></tr></tfoot></table>
 </div>
 <script>
+${ensurePrintPdf910.toString()}
 function downloadPDF() {
 var el = document.getElementById('report-content');
-var opt = { margin: [10, 10, 10, 10], filename: '${fname}.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scrollX:0, scrollY:0, scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true }, pagebreak: { mode: ['css', 'legacy'] } };
+var opt = { margin: [10, 10, 10, 10], filename: ${JSON.stringify(fname+'.pdf').replace(/</g,'\\u003c')}, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scrollX:0, scrollY:0, scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true }, pagebreak: { mode: ['css', 'legacy'] } };
+if(window.__alaaExportBusy910)return;
+window.__alaaExportBusy910=true;
 var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-ready.then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).then(function () { document.body.classList.remove('pdfmode'); }).catch(function (err) { document.body.classList.remove('pdfmode'); alert('خطأ: ' + err.message); });
+Promise.all([ready,ensurePrintPdf910(window)]).then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).catch(function (err) { alert('خطأ: ' + err.message); }).finally(function () { document.body.classList.remove('pdfmode');window.__alaaExportBusy910=false; });
 }
 var RC_KEY = 'rowcolors_report';
 var saved = {};
@@ -3881,7 +3968,6 @@ if (saved[k]) paint(tr, saved[k]);
 }
 initColors();
 <\/script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script>
 </body>
 </html>`;
 }
@@ -3894,18 +3980,17 @@ const w = window.open('', '_blank', 'width=900,height=700');
 if (!w) return toast("يرجى السماح بفتح النوافذ المنبثقة", true);
 showL();
 try {
-const invRows = await fetchAllRows_(() => {
+const [invRows,salesRows] = await Promise.all([fetchAllRows_(() => {
 let q = sb.from('inventory').select('warehouse_name,product_name,carton,piece');
 if (wh) q = q.eq('warehouse_name', wh);
 return q;
-});
-const salesRows = await fetchAllRows_(() => {
+}),fetchAllRows_(() => {
 let q = sb.from('sales').select('product_name,carton,piece,warehouse_name,created_at');
 if (wh) q = q.eq('warehouse_name', wh);
 if (fromD) q = q.gte('created_at', dayRangeISO(fromD).startISO);
 if (toD) q = q.lt('created_at', dayRangeISO(toD).endISO);
 return q;
-});
+})]);
 const map = {};
 const get = n => (map[n] = map[n] || { name: n, code: (db.productMap[n] || {}).code || '', stockC: 0, stockP: 0, soldC: 0, soldP: 0 });
 invRows.forEach(r => { const o = get(r.product_name); o.stockC += num_(r.carton); o.stockP += num_(r.piece); });
@@ -3918,7 +4003,7 @@ if (!rows.length) { w.close(); return toast("لا توجد منتجات للتص
 const period = (fromD || toD) ? `${fromD || 'البداية'} إلى ${toD || 'اليوم'}` : 'كل الفترات';
 w.document.open();
 w.document.write(buildProductsReportHTML(rows, { wh: wh || 'كل المخازن', period }, mode));
-w.document.close();setupPrintPreview(w);
+w.document.close();finishDocumentPrint910(w,mode);
 } catch (e) { try { w.close(); } catch (x) {} errH(e); }
 }
 
@@ -4087,9 +4172,8 @@ return `<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(listName)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, Arial, sans-serif; }
 @page { size: A4 portrait; margin: 15mm 10mm; }
 body { background: white; color: black; font-size: 13px; line-height: 1.5; }
 .toolbar { background: #f5f5f5; padding: 10px; border-bottom: 1px solid #ddd; display: flex; gap: 10px; justify-content: center; position: sticky; top: 0; }
@@ -4127,11 +4211,14 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <table><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>السعر</th>${hasQty ? '<th>العدد</th>' : ''}<th class="noprint">لون</th></tr></thead><tbody>${body}</tbody></table>
 </div>
 <script>
+${ensurePrintPdf910.toString()}
 function downloadPDF() {
 var el = document.getElementById('list-content');
-var opt = { margin: [10, 10, 10, 10], filename: '${fname}.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scrollX:0, scrollY:0, scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true } };
+var opt = { margin: [10, 10, 10, 10], filename: ${JSON.stringify(fname+'.pdf').replace(/</g,'\\u003c')}, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scrollX:0, scrollY:0, scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true } };
+if(window.__alaaExportBusy910)return;
+window.__alaaExportBusy910=true;
 var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-ready.then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).then(function () { document.body.classList.remove('pdfmode'); }).catch(function (err) { document.body.classList.remove('pdfmode'); alert('خطأ: ' + err.message); });
+Promise.all([ready,ensurePrintPdf910(window)]).then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).catch(function (err) { alert('خطأ: ' + err.message); }).finally(function () { document.body.classList.remove('pdfmode');window.__alaaExportBusy910=false; });
 }
 var RC_KEY = 'rowcolors_list_${esc(String((rows[0] || {}).list_id))}';
 var saved = {};
@@ -4154,7 +4241,6 @@ if (saved[k]) paint(tr, saved[k]);
 }
 initColors();
 <\/script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script>
 </body>
 </html>`;
 }
@@ -4173,7 +4259,7 @@ hideL();
 if (!rows.length) { w.close(); return toast("الليستة فاضية", true); }
 w.document.open();
 w.document.write(buildListPageHTML(listName, rows, mode));
-w.document.close();setupPrintPreview(w);
+w.document.close();finishDocumentPrint910(w,mode);
 } catch (e) { try { w.close(); } catch (x) {} errH(e); }
 }
 async function deleteProductListItem(id) {
@@ -4708,9 +4794,10 @@ table,.stat-box{background:#fff}.stat-val,h4{color:var(--navy)}
 .x-list{overflow:auto;margin:8px 0}
 .x-it{display:grid;grid-template-columns:24px 1fr 80px 80px;gap:8px;align-items:center;border-bottom:1px solid var(--border);padding:4px}
 .x-it input{margin:0;padding:6px}.x-it input[type=checkbox],.x-all input{width:20px;height:20px}
-#x-print{position:fixed;bottom:16px;left:16px;width:auto;z-index:400;display:none}
+#x-print-wrap{position:fixed;bottom:16px;left:16px;z-index:400;display:none;gap:5px;align-items:center}
+#x-print-wrap button{width:auto;margin:0;padding:8px 10px}
 </style>
-<button id="x-print">🖨️ طباعة / PDF للشاشة</button>
+<div id="x-print-wrap"><button id="x-print">🖨️ A4</button><button id="x-print80">80 مم</button><button id="x-preview" class="btn-ghost">PDF</button></div>
 <script>
 (function(){
 const $=id=>document.getElementById(id);
@@ -4759,7 +4846,7 @@ function tools(w){
   e.preventDefault();e.stopPropagation();undo.push([el,el.style.display]);el.style.display='none'},true);
 }
 // Print controls shared by invoice, inventory report, price list and screen previews.
-function setupPaper(w){
+function setupPaper(w,paper){
  const d=w.document,root=d.querySelector('#invoice-content,#list-content,#report-content,#c'),bar=d.querySelector('.toolbar');
  if(!root||!bar||d.getElementById('paperControls'))return;
  const $=s=>d.querySelector(s),make=tag=>d.createElement(tag);
@@ -4840,9 +4927,10 @@ body{background:#eef3f6}
  const note=make('p'),status=make('p'),panel=make('details');
  note.id='paperNote';status.id='paperStatus';status.setAttribute('role','status');panel.id='directPanel';
  panel.innerHTML=`<summary>اتصال مباشر بطابعة حرارية ▾</summary>
- <p>لطابعات ESC/POS التي تدعم طباعة الصور فقط. اختر الطابعة من نافذة الجهاز ثم أكّد الإرسال مرة واحدة.</p>
+ <p>طباعة BLE 80 مم كنص مباشر بعد اعتماد اختبار اللغة العربية مرة واحدة. اختيار الصورة بديل صريح عند عدم دعم النص.</p>
  <label>عرض الطباعة <select id="dots"><option value="576">٥٧٦ نقطة</option><option value="512">٥١٢ نقطة</option><option value="480">٤٨٠ نقطة</option></select></label>
- <div><button data-wire="ble">بلوتوث BLE</button><button data-wire="serial">بلوتوث مقترن أو منفذ COM</button><button data-wire="usb">كابل USB</button></div>
+ <div><button data-wire="ble">🖨️ طباعة BLE 80 مم</button><button data-wire="serial">COM (صورة)</button><button data-wire="usb">USB (صورة)</button></div>
+ <div><label>ترميز اختبار النص <select id="previewBleEncoding"><option value="raw">UTF-8 خام</option><option value="epson">UTF-8 Epson</option></select></label><button id="previewBleTest">اختبار نص عربي</button><button id="previewBleConfirm">تأكيد النص</button><button id="previewBleText">نص مباشر</button><button id="previewBleFast">صورة سريعة</button><button id="previewBleCompat">صورة متوافقة</button></div>
  <label>سرعة منفذ COM فقط <select id="speed"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
  <p>لو الطابعة مش ظاهرة، جرّب طباعة الجهاز أو افتح ملف PDF في تطبيق الطابعة. للواي فاي اختار طابعة الشبكة من نافذة طباعة الجهاز.</p>`;
  bar.append(note,panel,status);
@@ -4862,7 +4950,7 @@ body{background:#eef3f6}
  const info=t=>status.textContent=t;
  function clearFile(){shareFile=null;share.textContent='مشاركة الإيصال PDF'}
  function size(){
-  const h=Math.max(90,Math.ceil(root.getBoundingClientRect().height*25.4/96)+12);
+  const h=roll?Math.max(90,Math.ceil(root.getBoundingClientRect().height*25.4/96)+12):297;
   const rule=roll?'@page{size:80mm '+Math.min(1200,h)+'mm;margin:4mm}':'@page{size:A4 portrait;margin:12mm 10mm}';
   if(page.textContent!==rule)page.textContent=rule;
   return h
@@ -4895,18 +4983,19 @@ body{background:#eef3f6}
   if(roll)labelRows();
   root.classList.toggle('ticket',roll);d.body.classList.toggle('thermalView',roll);
   $('#paperA4').setAttribute('aria-pressed',String(!roll));$('#paper80').setAttribute('aria-pressed',String(roll));
-  panel.hidden=!roll;share.hidden=!roll||!nav.share||!nav.canShare;
+  panel.hidden=!roll;panel.open=roll;share.hidden=!roll||!nav.share||!nav.canShare;
   note.textContent=(roll?'اختار رول 80 مم بالحجم الفعلي 100% من إعدادات الطابعة. ':'اختار ورق A4 من إعدادات الطابعة. ')+'زر الطباعة يعرض طابعات الجهاز المتاحة عبر Wi-Fi أو USB أو البلوتوث.';
   try{w.localStorage.setItem(key,roll?'80':'A4')}catch{}
   size()
  }
  $('#paperA4').onclick=()=>select(false);$('#paper80').onclick=()=>select(true);
  let pref;try{pref=w.localStorage.getItem(key)}catch{}
- select(pref==='80');
- new w.ResizeObserver(()=>{if(roll)size()}).observe(root);
- new w.MutationObserver(clearFile).observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
+ select(paper==='A4'?false:paper==='80'?true:pref==='80');
+ w.__alaaSelectPaper910=v=>select(v==='80');
+ if(w.ResizeObserver)new w.ResizeObserver(()=>{if(roll)size()}).observe(root);
+ if(w.MutationObserver)new w.MutationObserver(clearFile).observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
  w.addEventListener('beforeprint',size);
- print.onclick=()=>{size();w.focus();w.print()};
+ print.onclick=()=>{size();nativeDocumentPrint910(w)};
  const fileName=()=>((d.title||'إيصال').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,85)||'إيصال')+'-80mm.pdf';
  async function render(asImage){
   if(!window.html2pdf)throw Error('tool');
@@ -4969,6 +5058,13 @@ body{background:#eef3f6}
  }
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  async function direct(type){
+  if(!roll)return info('اختر مقاس 80 مم أولاً.');
+  if(type==='ble'){
+   const width=Number($('#dots').value);
+   if(![480,512,576].includes(width))throw Error('unsupported');
+   await printRowsBluetooth99(printableRows99(root),width,info,nav.bluetooth);
+   return;
+  }
   let close=async()=>{},send,deviceName='',started=false;
   const approve=()=>w.confirm('إرسال نسخة واحدة من الإيصال إلى '+deviceName+'؟ تأكد أنها طابعة حرارية 80 مم متوافقة مع ESC/POS.');
   const unavailable=()=>{throw Error('unsupported')};
@@ -4990,27 +5086,7 @@ body{background:#eef3f6}
     await port.open({baudRate:Number($('#speed').value)});let writer;
     close=async()=>{writer?.releaseLock();await port.close()};
     writer=port.writable.getWriter();send=x=>writer.write(x)
-   }else{
-    if(!nav.bluetooth)unavailable();
-    const profiles=[[0xff00,0xff02],[0x18f0,0x2af1],[0xffe0,0xffe1],[0xfff0,0xfff2],['6e400001-b5a3-f393-e0a9-e50e24dcca9e','6e400002-b5a3-f393-e0a9-e50e24dcca9e']];
-    const dev=await nav.bluetooth.requestDevice({filters:profiles.map(([id])=>({services:[id]}))});
-    deviceName=dev.name||'طابعة BLE';if(!approve())return info('تم الإلغاء.');
-    const gatt=await dev.gatt.connect();close=()=>dev.gatt.disconnect();
-    let channel;
-    for(const [id,out] of profiles)try{
-     const service=await gatt.getPrimaryService(id),ch=await service.getCharacteristic(out);
-     if(ch.properties.write||ch.properties.writeWithoutResponse){channel=ch;break}
-    }catch{}
-    if(!channel)unavailable();
-    send=async data=>{
-     for(let p=0;p<data.length;p+=20){
-      const packet=data.subarray(p,p+20);
-      if(channel.properties.write&&channel.writeValueWithResponse)await channel.writeValueWithResponse(packet);
-      else if(channel.writeValueWithoutResponse&&channel.properties.writeWithoutResponse){await channel.writeValueWithoutResponse(packet);await delay(12)}
-      else await channel.writeValue(packet)
-     }
-    }
-   }
+   }else unavailable();
    const chunks=raster(await render(true),Number($('#dots').value));
    started=true;
    for(let i=0;i<chunks.length;i++){info('جاري الإرسال إلى الطابعة… '+Math.round(i/chunks.length*100)+'٪');await send(chunks[i])}
@@ -5019,23 +5095,30 @@ body{background:#eef3f6}
   finally{try{await close()}catch{}}
  }
  panel.querySelectorAll('[data-wire]').forEach(b=>b.onclick=()=>action(()=>direct(b.dataset.wire)));
+ const profile=()=>$('#previewBleEncoding').value==='epson'?'epson':'raw';
+ $('#previewBleTest').onclick=()=>roll&&action(()=>testTextPrinter99(profile(),info,Number($('#dots').value),nav.bluetooth));
+ $('#previewBleConfirm').onclick=()=>roll&&!busy&&confirmTextPrinter99(profile(),info,w.confirm.bind(w));
+ $('#previewBleText').onclick=()=>roll&&!busy&&setPrintMode99('text',info);
+ $('#previewBleFast').onclick=()=>roll&&!busy&&setPrintMode99('fast',info);
+ $('#previewBleCompat').onclick=()=>roll&&!busy&&setPrintMode99('compat',info);
 }
 
-window.setupPrintPreview=function(w){if(!w.document.getElementById('rmbar')){setupPaper(w);tools(w)}};
-/* الفواتير تفتح معاينة أولاً (بدون طباعة تلقائية) */
-async function preview(g){if(!g)return;const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);showL();let x;try{x=await readReceipt96(g)}catch(e){w.close();return toast(e.message,true)}finally{hideL()}if(w.closed)return;w.document.open();w.document.write(buildInvoicePageHTML(g,new Date(g.timestamp).toLocaleString('ar-EG'),x));w.document.close();setupPrintPreview(w)}
-window.printInvoice=window.exportInvoicePDF=i=>preview(currentInvoiceGroups[i]);
-window.printLastInvoice=window.exportLastInvoicePDF=()=>preview(lastSubmittedInvoiceGroup);
+window.setupPrintPreview=function(w,paper){if(!w.document.getElementById('rmbar')){setupPaper(w,paper);tools(w)}else if(paper)w.__alaaSelectPaper910?.(paper)};
 /* طباعة أي شاشة */
-$('x-print').onclick=()=>{
- const src=document.querySelector('.panel.active'),c=src.cloneNode(true),from=src.querySelectorAll('input,select,textarea'),to=c.querySelectorAll('input,select,textarea');
+function printCurrentPanel910(mode){
+ const src=document.querySelector('.panel.active');if(!src)return toast('افتح الشاشة أولاً',true);
+ const c=src.cloneNode(true),from=src.querySelectorAll('input,select,textarea'),to=c.querySelectorAll('input,select,textarea');
  to.forEach((el,i)=>{const f=from[i];el.replaceWith(f.type==='checkbox'?(f.checked?'✓':''):f.tagName==='SELECT'?(f.value?f.options[f.selectedIndex].text:''):f.value)});
- c.querySelectorAll('.batchTools,.pick').forEach(e=>e.remove());c.querySelectorAll('button,script,datalist,.return-sub-panel:not(.active)').forEach(e=>e.remove());
+ c.querySelectorAll('.batchTools,.pick').forEach(e=>e.remove());c.querySelectorAll('button,script,datalist,.return-sub-panel:not(.active),.expsub-panel[style*="display:none"],.expsub-panel[style*="display: none"]').forEach(e=>e.remove());
  const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
- w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}label,strong,h3,h4,th{color:#075e86}th{background:#e2f2fc}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();setupPrintPreview(w);
- w.document.getElementById('pdf').onclick=()=>html2pdf().set({margin:8,filename:'تقرير.pdf',html2canvas:{scrollX:0,scrollY:0,scale:2}}).from(w.document.getElementById('c').outerHTML).save();
-};
-setInterval(()=>{$('x-print').style.display=$('app').offsetParent?'block':'none'},800);
+ w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>طباعة</title><style>body{font-family:Cairo,Tahoma;padding:12px;font-size:13px}label,strong,h3,h4,th{color:#075e86}th{background:#e2f2fc}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${c.innerHTML}</div></body></html>`);w.document.close();
+ w.document.getElementById('pdf').onclick=()=>ensurePrintPdf910(window).then(()=>html2pdf().set({margin:8,filename:'تقرير.pdf',html2canvas:{scrollX:0,scrollY:0,scale:2}}).from(w.document.getElementById('c').outerHTML).save()).catch(e=>w.alert(e.message));
+ finishDocumentPrint910(w,mode)
+}
+$('x-print').onclick=()=>printCurrentPanel910('print');
+$('x-print80').onclick=()=>printCurrentPanel910('80');
+$('x-preview').onclick=()=>printCurrentPanel910('preview');
+setInterval(()=>{$('x-print-wrap').style.display=$('app').offsetParent?'flex':'none'},800);
 })();
 </script>
 <style>
@@ -5054,8 +5137,9 @@ body{overflow-x:hidden}
 input,select,textarea{font-size:16px;min-width:0}
 #topbar button{padding:8px;font-size:12px}
 #notif-panel{position:fixed;top:60px;left:8px;right:8px;width:auto}
-#x-print,#x-back{left:8px;font-size:12px;padding:8px 10px}
-#x-back{left:auto;right:8px;bottom:8px}#x-print{bottom:8px}
+#x-print-wrap{left:8px;bottom:8px;gap:3px}
+#x-print-wrap button,#x-back{font-size:12px;padding:8px 6px}
+#x-back{left:auto;right:8px;bottom:8px}
 .x-it{grid-template-columns:24px 1fr 62px 62px}
 }
 </style>
@@ -5091,14 +5175,14 @@ o.innerHTML=`<div class="x-box"><h4 style="margin:0 0 8px">🚚 كشف تحمي�
 <input id="ld-q" placeholder="بحث بالاسم أو الكود">
 <small>الترتيب من اليمين لكل صنف — كرتونة، قطعة، سعر الكرتونة، سعر القطعة.</small>
 <div class="x-list">${db.products.map((p,i)=>`<div class="ld-it" data-i="${i}"><input type="checkbox" aria-label="اختيار"><span>${esc(productOptionLabel(p))}</span><input data-f="c" type="number" min="0" placeholder="كرتونة"><input data-f="u" type="number" min="0" placeholder="قطعة"><input data-f="cr" type="number" min="0" step="any" placeholder="سعر الكرتونة" value="${esc(pref(p).unit==='c'?db.productMap[p]?.price:pref(p).cart??'')}"><input data-f="r" type="number" min="0" step="any" placeholder="السعر" value="${num_((db.productMap[p]||{}).price)}"></div>`).join('')}</div>
-<button id="ld-ok">🖨️ عرض الكشف (طباعة / PDF)</button><button id="ld-no" class="btn-danger">إغلاق</button></div>`;
+<div class="btn-group"><button id="ld-ok">🖨️ طباعة A4</button><button id="ld-80">٨٠ مم</button><button id="ld-preview" class="btn-ghost">معاينة / PDF</button></div><button id="ld-no" class="btn-danger">إغلاق</button></div>`;
 document.body.appendChild(o);
 const rows=[...o.querySelectorAll('.ld-it')],q=s=>o.querySelector(s),f=(r,k)=>r.querySelector(`[data-f="${k}"]`);
 rows.forEach(r=>{const mode=pref(db.products[r.dataset.i]).unit;f(r,'c').disabled=f(r,'cr').disabled=mode==='p';f(r,'u').disabled=f(r,'r').disabled=mode==='c';f(r,'r').title='سعر القطعة';f(r,'cr').title='سعر الكرتونة'});
 q('#ld-q').oninput=e=>{const t=e.target.value.trim().toLowerCase();rows.forEach(r=>r.style.display=r.textContent.toLowerCase().includes(t)?'':'none')};
 rows.forEach(r=>[f(r,'c'),f(r,'u')].forEach(n=>n.oninput=()=>{r.firstElementChild.checked=num_(f(r,'c').value)>0||num_(f(r,'u').value)>0}));
 q('#ld-no').onclick=()=>o.remove();
-q('#ld-ok').onclick=()=>{
+function submitSheet910(mode){
 const rep=q('#ld-rep').value.trim();if(!rep)return toast('اكتب اسم المندوب',true);
 const items=[];
 for(const r of rows.filter(r=>r.firstElementChild.checked)){
@@ -5109,10 +5193,13 @@ for(const r of rows.filter(r=>r.firstElementChild.checked)){
 }
 if(!items.length)return toast('حدد صنف واحد على الأقل',true);
 if(items.some(i=>i.c<0||i.u<0||i.price<0||i.c+i.u<=0))return toast('راجع الكميات والأسعار للأصناف المحددة',true);
-showSheet(rep,q('#ld-wh').value,items);
-};
+showSheet(rep,q('#ld-wh').value,items,mode);
 }
-function showSheet(rep,wh,items){
+q('#ld-ok').onclick=()=>submitSheet910('print');
+q('#ld-80').onclick=()=>submitSheet910('80');
+q('#ld-preview').onclick=()=>submitSheet910('preview');
+}
+function showSheet(rep,wh,items,mode){
 const w=window.open('','_blank','width=900,height=700');if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
 const sum=k=>items.reduce((s,i)=>s+(k==='t'?(i.c+i.u)*i.price:i[k]),0),m=n=>n.toFixed(2);
 const body=`<style>#c{direction:rtl;font-family:Cairo,Tahoma;color:#000;background:#fff;font-size:13px}#c h2{text-align:center;margin:0 0 10px}#c table{width:100%;border-collapse:collapse}#c th,#c td{border:1px solid #888;padding:5px;text-align:center}#c th{background:#eef2f6}#c tr{page-break-inside:avoid}#c .sg{display:flex;justify-content:space-between;margin-top:40px}</style>
@@ -5122,9 +5209,10 @@ const body=`<style>#c{direction:rtl;font-family:Cairo,Tahoma;color:#000;backgrou
 ${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td>${i.c}</td><td>${i.u}</td><td>${m(i.price)}</td><td>${m((i.c+i.u)*i.price)}</td></tr>`).join('')}
 <tr><th colspan="3">الإجمالي</th><th>${sum('c')}</th><th>${sum('u')}</th><th></th><th>${m(sum('t'))} ج.م</th></tr></table>
 <div class="sg"><span>توقيع أمين المخزن: ..................</span><span>توقيع المندوب: ..................</span></div>`;
-w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>كشف تحميل - ${esc(rep)}</title><style>body{padding:12px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="pr">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${body}</div></body></html>`);w.document.close();setupPrintPreview(w);
-w.document.getElementById('pr').onclick=()=>w.print();
-w.document.getElementById('pdf').onclick=()=>{if(!window.html2pdf)return w.alert('تعذر تحميل أداة PDF، استخدم طباعة ثم حفظ كـ PDF');html2pdf().set({margin:8,filename:'كشف-تحميل-'+rep+'.pdf',html2canvas:{scrollX:0,scrollY:0,scale:2},jsPDF:{format:'a4'}}).from(w.document.getElementById('c').outerHTML).save()};
+w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>كشف تحميل - ${esc(rep)}</title><style>body{padding:12px}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="pr">🖨️ طباعة</button> <button id="pdf">📄 تحميل PDF</button></div><div id="c">${body}</div></body></html>`);w.document.close();
+w.document.getElementById('pr').onclick=()=>nativeDocumentPrint910(w);
+w.document.getElementById('pdf').onclick=()=>ensurePrintPdf910(window).then(()=>html2pdf().set({margin:8,filename:'كشف-تحميل-'+rep+'.pdf',html2canvas:{scrollX:0,scrollY:0,scale:2},jsPDF:{format:'a4'}}).from(w.document.getElementById('c').outerHTML).save()).catch(e=>w.alert(e.message));
+finishDocumentPrint910(w,mode);
 }
 const b=document.createElement('button');b.type='button';b.id='btn-loadsheet';b.style.display='none';b.textContent='🚚 كشف تحميل مندوب';b.style.marginBottom='12px';b.onclick=openLoadSheet;
 $('tab-sales').prepend(b);
