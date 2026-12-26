@@ -156,6 +156,7 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <button id="last-invoice-print80" type="button" onclick="printLastInvoice80()" style="background:#08685f;color:white;min-height:48px">🖨️ طباعة الفاتورة 80 مم</button>
 <div id="ble99-status" style="margin:8px 0;padding:9px;background:#e8f0f4;color:#183747;border:1px solid #abc1cc;border-radius:7px;font-size:13px" role="status" aria-live="polite">جاهزة للطباعة. لا يلزم اختبار.</div>
 <button type="button" class="btn-ghost" onclick="printLastInvoiceNative914()" style="min-height:42px; margin:8px 0">طباعة 80 مم من نظام الجهاز (بديل البلوتوث)</button>
+<div style="margin:8px 0;font-size:13px"><label><input type="checkbox" id="print-normal-925" onchange="savePreference99('alaa.print.pacing925',this.checked?'normal':'faster')" style="width:auto;vertical-align:middle"> سرعة الإرسال العادية (لو احتجت توافقًا أكبر)</label></div>
 <div id="last-invoice-options"></div>
 </div>
 </div>
@@ -910,7 +911,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.24 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.25 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1933,7 +1934,7 @@ function prepareBleRows99(rows,width,device){
  return {...plan,bytes,chunks};
 }
 async function transmitBlePlan99(channel,plan){
- if(plan.mode==='compat'){for(const chunk of plan.chunks)await sendBluetooth99(channel,chunk)}
+ if(plan.mode==='compat'){for(const chunk of plan.chunks)await sendBluetooth99(channel,chunk,true)}
  else await sendBluetooth99(channel,plan.bytes||joinPrintPackets99(plan.chunks));
 }
 function blePlanLabel99(plan){
@@ -1963,17 +1964,19 @@ function confirmTextPrinter99(profileOverride=null,statusOverride=null,confirmOv
  savePreference99(printerTextKey99(bleDevice99),textTest99.profile);
  setPrintMode99('text',status);status('تم اعتماد النص المباشر لهذه الطابعة. زر الطباعة يرسل النص دون صورة.');
 }
-async function sendBluetooth99(ch,bytes){
+function normalPrintPacing925(){return preference99('alaa.print.pacing925')==='normal'}
+async function sendBluetooth99(ch,bytes,compatibility=false){
  // Prefer write-without-response with larger packets; fall back to 20 bytes only if the first packet is rejected.
  const fast=ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse;
  const write=packet=>deadline914(fast?ch.writeValueWithoutResponse(packet):ch.writeValueWithResponse?ch.writeValueWithResponse(packet):ch.writeValue(packet),8000,'write');
+ const normal=compatibility||normalPrintPacing925();
  let size=100;
  for(let p=0;p<bytes.length;){
   const packet=bytes.subarray(p,p+size);
   try{await write(packet)}
   catch(e){if(p===0&&size>20){size=20;continue}throw e}
   p+=packet.length;
-  if(fast)await new Promise(resolve=>setTimeout(resolve,size>20?20:8));
+  if(fast)await new Promise(resolve=>setTimeout(resolve,size>20?(normal?20:16):8));
  }
 }
 // Every preview uses a semantic snapshot of its printable content; never serialize UI or scripts.
@@ -2228,11 +2231,12 @@ async function printSerial99(g,useNew){
   stage='connect';await acquireSerial99(port);
   writer=port.writable.getWriter();
   stage='send';step914('جاري إرسال الفاتورة للطابعة…');
-  // Preserve proven packet size and pacing. No automatic retransmit after a write was attempted.
+  // Preserve proven packet size, baud rate and connection; shorten only the inter-write pause.
+  const pacing925=normalPrintPacing925()?30:24;
   for(let i=0;i<bytes.length;i+=256){
    started=true;
    await deadline914(writer.write(bytes.subarray(i,i+256)),15000,'write');
-   await serialPause99(30);
+   await serialPause99(pacing925);
   }
   // Releasing the lock leaves the stream writable for the next invoice; do not close the writer.
   writer.releaseLock();writer=null;
@@ -2326,6 +2330,7 @@ if (!g) { box.style.display = 'none';updateLastInvoiceSummary913(null);return; }
 box.style.display = 'block';
 const primary=document.getElementById('last-invoice-print80');
 if(primary)primary.disabled=false;
+const pacing=document.getElementById('print-normal-925');if(pacing)pacing.checked=normalPrintPacing925();
 updateLastInvoiceSummary913(g);
 const options=document.getElementById('last-invoice-options');
 if(!options)return;
