@@ -301,7 +301,8 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <div><label>المباع من تاريخ (اختياري)</label><input type="date" id="pe-from"></div>
 <div><label>إلى تاريخ (اختياري)</label><input type="date" id="pe-to"></div>
 </div>
-<div class="btn-group" style="margin-top:12px;"><button class="btn-ghost" onclick="exportProductsReport('print')">🖨️ طباعة A4</button><button class="btn-ghost" onclick="exportProductsReport('80')">إيصال 80 مم</button><button onclick="exportProductsReport('pdf')">📄 معاينة / PDF</button></div>
+<div class="btn-group" style="margin-top:12px;"><button class="btn-ghost" onclick="viewProductsReport927()">👁️ عرض التقرير</button><button class="btn-ghost" onclick="exportProductsReport('print')">🖨️ طباعة A4</button><button class="btn-ghost" onclick="exportProductsReport('80')">إيصال 80 مم</button><button onclick="exportProductsReport('pdf')">📄 معاينة / PDF</button></div>
+<div id="products-report-view927" hidden style="margin-top:16px;overflow-x:auto" aria-live="polite"></div>
 </div>
 </div>
 </div>
@@ -911,7 +912,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.26 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.27 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -4225,11 +4226,58 @@ from += pageSize;
 }
 return all;
 }
+
+// Product stock and sales report: cartons and pieces remain separate units.
+function productReportTable927(rows) {
+ const sorted=[...rows].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true,sensitivity:'base'}));
+ const money=n=>num_(n).toFixed(2);
+ const totals=sorted.reduce((a,r)=>({sc:a.sc+r.stockC,sp:a.sp+r.stockP,scs:a.scs+r.soldC,sps:a.sps+r.soldP,cents:a.cents+r.salesCents}),{sc:0,sp:0,scs:0,sps:0,cents:0});
+ const body=sorted.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.code||'—')}</td><td style="text-align:right">${esc(r.name)}</td><td>${num_(r.stockC)}</td><td>${num_(r.stockP)}</td><td>${num_(r.soldC)}</td><td>${num_(r.soldP)}</td><td>${r.price==null?'—':money(r.price)}</td><td>${money(r.salesCents/100)}</td></tr>`).join('');
+ return `<table class="print-grid" style="width:100%;border-collapse:collapse;text-align:center"><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>مخزون كرتونة</th><th>مخزون قطعة</th><th>مباع كرتونة</th><th>مباع قطعة</th><th>سعر البيع</th><th>إجمالي المبيعات</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3">الإجمالي: ${sorted.length} صنف</td><td>${totals.sc}</td><td>${totals.sp}</td><td>${totals.scs}</td><td>${totals.sps}</td><td>—</td><td>${money(totals.cents/100)}</td></tr></tfoot></table>`;
+}
+
+function productReportThermal927(rows){
+ const money=n=>num_(n).toFixed(2);
+ const sorted=[...rows].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true,sensitivity:'base'}));
+ const body=sorted.map((r,i)=>`<tr><td colspan="2"><b>${i+1}. ${esc(r.name)}</b> | ${esc(r.code||'—')}</td></tr><tr><td>مخزون كرتونة: ${num_(r.stockC)}</td><td>قطعة: ${num_(r.stockP)}</td></tr><tr><td>مباع كرتونة: ${num_(r.soldC)}</td><td>قطعة: ${num_(r.soldP)}</td></tr><tr><td>سعر البيع: ${r.price==null?'—':money(r.price)}</td><td>المبيعات: ${money(r.salesCents/100)}</td></tr>`).join('');
+ const total=sorted.reduce((a,r)=>a+r.salesCents,0);
+ return `<table class="print-grid report-narrow927"><tbody>${body}</tbody><tfoot><tr><td colspan="2">إجمالي المبيعات: ${money(total/100)}</td></tr></tfoot></table>`;
+}
+async function collectProductsReport927(wh,fromD,toD) {
+ const [invRows,salesRows]=await Promise.all([
+ fetchAllRows_(()=>{let q=sb.from('inventory').select('id,warehouse_name,product_name,carton,piece');return wh?q.eq('warehouse_name',wh):q}),
+ fetchAllRows_(()=>{let q=sb.from('sales').select('id,product_name,carton,piece,warehouse_name,created_at,line_due');
+ if(wh)q=q.eq('warehouse_name',wh);
+ if(fromD)q=q.gte('created_at',dayRangeISO(fromD).startISO);
+ if(toD)q=q.lt('created_at',dayRangeISO(toD).endISO);
+ return q})
+ ]);
+ const map=new Map();
+ const get=n=>{if(!n)return null;if(!map.has(n)){const p=db.productMap[n]||{};map.set(n,{name:n,code:p.code||'',price:p.price??null,stockC:0,stockP:0,soldC:0,soldP:0,salesCents:0})}return map.get(n)};
+ if(!wh)Object.keys(db.productMap||{}).forEach(get);
+ invRows.forEach(r=>{const o=get(r.product_name);if(o){o.stockC+=num_(r.carton);o.stockP+=num_(r.piece)}});
+ // Sales rows already reflect customer returns. Do not subtract returns twice.
+ salesRows.forEach(r=>{const o=get(r.product_name);if(o){o.soldC+=num_(r.carton);o.soldP+=num_(r.piece);o.salesCents+=Math.round(num_(r.line_due)*100)}});
+ return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'ar',{numeric:true,sensitivity:'base'}));
+}
+function reportSettings927(){
+ const wh=elBy('pe-wh').value,fromD=elBy('pe-from').value,toD=elBy('pe-to').value;
+ if(fromD&&toD&&fromD>toD){toast('تاريخ البداية بعد تاريخ النهاية',true);return null}
+ return {wh,fromD,toD,period:(fromD||toD)?`${fromD||'البداية'} إلى ${toD||'اليوم'}`:'كل الفترات'};
+}
+async function viewProductsReport927(){
+ const f=reportSettings927();if(!f)return;
+ const box=elBy('products-report-view927');box.hidden=false;box.textContent='جاري تحميل التقرير…';
+ try{
+ const rows=await collectProductsReport927(f.wh,f.fromD,f.toD);
+ box.innerHTML=`<p style="margin:8px 0">${esc(f.wh||'كل المخازن')} | ${esc(f.period)} | الرصيد الحالي والمبيعات بعد المرتجعات</p>`+(rows.length?productReportTable927(rows):'<p>لا توجد بيانات</p>');
+ }catch(e){box.textContent='تعذر تحميل التقرير: '+(e.message||e)}
+}
 function buildProductsReportHTML(rows, meta, mode) {
 const fmt = n => (Math.round(num_(n) * 100) / 100).toString();
 const tot = rows.reduce((a, r) => ({ sc: a.sc + r.stockC, sp: a.sp + r.stockP, oc: a.oc + r.soldC, op: a.op + r.soldP }), { sc: 0, sp: 0, oc: 0, op: 0 });
 const sorted=[...rows].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar',{numeric:true,sensitivity:'base'}));
-const body=sorted.map((r,i)=>`<tr data-k="${esc(r.name)}"><td>${i+1}</td><td>${esc(r.code||'-')}</td><td style="text-align:right">${esc(r.name)}</td><td>${r.price==null?'—':num_(r.price).toFixed(2)}</td></tr>`).join('');
+const table='<div class="report-wide927">'+productReportTable927(sorted)+'</div><div class="report-roll927">'+productReportThermal927(sorted)+'</div>';
 const dateStr = new Date().toLocaleDateString('ar-EG');
 const fname = 'تقرير_المنتجات_' + new Date().toISOString().slice(0, 10);
 return `<!DOCTYPE html>
@@ -4258,6 +4306,7 @@ tfoot td { background: #f3f3f3; font-weight: bold; }
 tr { page-break-inside: avoid; }
 thead { display: table-header-group; }
 @media print { @page{size:A4 portrait;margin:10mm} .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } .header{margin:0 0 3mm;padding:0 0 2mm} .header h1{font-size:20px} .shop-row{display:flex} .title{margin:2mm 0 0} thead{display:table-header-group} tr{break-inside:avoid;page-break-inside:avoid} th,td{border:1px solid #243b4a!important} }
+.report-roll927{display:none!important}.ticket .report-roll927{display:block!important}.ticket .report-wide927{display:none!important}
 body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pdfmode .noprint { display: none !important; }
 .cbox { width: 34px; height: 26px; padding: 0; border: 1px solid #999; border-radius: 4px; cursor: pointer; background: none; }
@@ -4265,7 +4314,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 </style>
 </head>
 <body>
-<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">🎨 اختار لون لأي سطر (✕ لإزالته) ثم اضغط طباعة أو PDF</span></div>
+<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">الرصيد الحالي والمبيعات حسب الفترة المحددة</span></div>
 <div class="wrap" id="report-content">
 <div class="header">
 <h1>أبو يونس</h1>
@@ -4273,12 +4322,10 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <div><p class="shop-sub"><strong>الإدارة:</strong> علاء اسامة</p><p class="shop-sub"><strong>الهاتف:</strong> 01009253287 - 01114660510</p></div>
 <div><p class="shop-sub"><strong>العنوان:</strong> تلبنت قيصر بجوار مسجد سعد رسلان</p></div>
 </div>
-<div class="title">قائمة المنتجات وأسعار البيع</div>
-<p class="date"><strong>التاريخ:</strong> ${esc(dateStr)} — المخزن: ${esc(meta.wh)}</p>
+<div class="title">تقرير مخزون ومبيعات المنتجات</div>
+<p class="date"><strong>التاريخ:</strong> ${esc(dateStr)} — المخزن: ${esc(meta.wh)} — الفترة: ${esc(meta.period)}</p>
 </div>
-<table class="print-grid"><thead><tr><th>م</th><th>الكود</th><th>الاسم</th><th>سعر البيع</th><th class="noprint">لون</th></tr></thead>
-<tbody>${body}</tbody>
-<tfoot><tr><td colspan="4">عدد المنتجات: ${sorted.length}</td><td class="noprint"></td></tr></tfoot></table>
+${table}
 </div>
 <script>
 ${ensurePrintPdf910.toString()}
@@ -4323,25 +4370,7 @@ const w = window.open('', '_blank', 'width=900,height=700');
 if (!w) return toast("يرجى السماح بفتح النوافذ المنبثقة", true);
 showL();
 try {
-const [invRows,salesRows] = await Promise.all([fetchAllRows_(() => {
-let q = sb.from('inventory').select('warehouse_name,product_name,carton,piece');
-if (wh) q = q.eq('warehouse_name', wh);
-return q;
-}),fetchAllRows_(() => {
-let q = sb.from('sales').select('product_name,carton,piece,warehouse_name,created_at');
-if (wh) q = q.eq('warehouse_name', wh);
-if (fromD) q = q.gte('created_at', dayRangeISO(fromD).startISO);
-if (toD) q = q.lt('created_at', dayRangeISO(toD).endISO);
-return q;
-})]);
-const map = {};
-const get = n => (map[n] = map[n] || { name: n, code: (db.productMap[n] || {}).code || '', price: db.productMap[n]?.price ?? null, stockC: 0, stockP: 0, soldC: 0, soldP: 0 });
-if(!wh)Object.keys(db.productMap||{}).forEach(get);
-invRows.forEach(r => { const o = get(r.product_name); o.stockC += num_(r.carton); o.stockP += num_(r.piece); });
-/* المنتج المحذوف (مش في المخزون ولا في جدول products) ميظهرش في التقرير حتى لو ليه مبيعات قديمة */
-const liveNames = new Set([...invRows.map(r => r.product_name), ...Object.keys(db.productMap || {})]);
-salesRows.forEach(r => { if (!liveNames.has(r.product_name)) return; const o = get(r.product_name); o.soldC += num_(r.carton); o.soldP += num_(r.piece); });
-const rows = Object.values(map).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+const rows=await collectProductsReport927(wh,fromD,toD);
 hideL();
 if (!rows.length) { w.close(); return toast("لا توجد منتجات للتصدير", true); }
 const period = (fromD || toD) ? `${fromD || 'البداية'} إلى ${toD || 'اليوم'}` : 'كل الفترات';
@@ -4541,7 +4570,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 </style>
 </head>
 <body>
-<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">🎨 اختار لون لأي سطر (✕ لإزالته) ثم اضغط طباعة أو PDF</span></div>
+<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">الرصيد الحالي والمبيعات حسب الفترة المحددة</span></div>
 <div class="wrap" id="list-content">
 <div class="header">
 <h1>أبو يونس</h1>
