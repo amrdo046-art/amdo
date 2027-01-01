@@ -65,6 +65,10 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 .cret-product-row input { margin-top: 0; }
 @media (max-width: 700px) { .grid-2 { grid-template-columns: 1fr; } .row-item { grid-template-columns: repeat(2, 1fr); } .cret-product-row { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .row-item { grid-template-columns: 1fr; } .btn-group { flex-direction: column; } .btn-group button { width: 100%; } }
+
+.report-choices929{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin:14px 0}
+.report-choices929>.card{min-width:0;margin:0}
+@media(max-width:800px){.report-choices929{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -293,16 +297,31 @@ h5 { margin-bottom: 4px; font-size: 13px; }
 <h3 style="color:var(--accent); margin-bottom:15px;">🏷️ تكلفة المنتج وسعر البيع والربح</h3>
 <button class="btn-ghost" onclick="importUnitPrefs()">نقل إعدادات الوحدات القديمة من هذا المتصفح</button><p id="unitLocal" hidden>هذه الإعدادات محلية حتى الحفظ.</p><div class="grid-2"><div><label for="pp-prod">اختر منتج</label><select id="pp-prod" onchange="loadProductPricing()"></select></div><div><label for="pp-code">كود المنتج</label><input type="text" id="pp-code"></div></div><div class="unitprefs"><label>وحدة البيع</label><select id="pp-unit" onchange="toggleAlt('pp')"><option value="both">القطعة والكرتونة</option><option value="p">قطعة فقط</option><option value="c">كرتونة فقط</option></select><small>الربح لكل وحدة بالجنيه = سعر البيع − التكلفة</small></div><div class="profit-fields"><div><label id="pp-cost-label" for="pp-cost">تكلفة القطعة</label><input id="pp-cost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="0.00"></div><div><label id="pp-price-label" for="pp-price">سعر بيع القطعة</label><input id="pp-price" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="0.00"></div><div><label id="pp-margin-label" for="pp-margin">ربح القطعة</label><input id="pp-margin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div><div id="pp-alt"><div class="profit-fields"><div><label id="pp-cartcost-label" for="pp-cartcost">تكلفة الكرتونة</label><input id="pp-cartcost" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="اختياري"></div><div><label id="pp-cartprice-label" for="pp-cartprice">سعر بيع الكرتونة</label><input id="pp-cartprice" dir="ltr" type="number" inputmode="decimal" step="any" min="0" oninput="refreshProfit('pp')" placeholder="اختياري"></div><div><label id="pp-cartmargin-label" for="pp-cartmargin">ربح الكرتونة</label><input id="pp-cartmargin" dir="ltr" type="text" class="calc-profit" readonly tabindex="-1" placeholder="—"></div></div></div><button onclick="saveProductPricing()" style="margin-top:10px;">💾 حفظ بيانات المنتج</button>
 </div>
+<div class="report-choices929">
 <div class="card">
-<h3 style="color:var(--accent); margin-bottom:15px;">📄 تصدير PDF: المنتجات والأكواد والرصيد والمباع</h3>
-<p style="color:var(--muted); font-size:12px; margin-bottom:10px;">الرصيد = المتاح حالياً. المباع = إجمالي المبيعات المسجلة (اترك التاريخ فاضي لكل الفترات).</p>
-<div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));">
-<div><label>المخزن</label><select id="pe-wh"></select></div>
-<div><label>المباع من تاريخ (اختياري)</label><input type="date" id="pe-from"></div>
-<div><label>إلى تاريخ (اختياري)</label><input type="date" id="pe-to"></div>
+<h3 style="color:var(--accent);margin-bottom:10px">قائمة أسعار المنتجات للعملاء</h3>
+<p style="color:var(--muted);font-size:13px">الكود والاسم وسعر البيع الحالي، مرتبة أبجديًا ومرقمة. لا تظهر التكلفة أو بيانات المخزون.</p>
+<div class="btn-group" style="margin-top:12px">
+<button class="btn-ghost" onclick="exportProductPrices929('preview')">عرض / معاينة</button>
+<button class="btn-ghost" onclick="exportProductPrices929('print')">طباعة A4</button>
+<button onclick="exportProductPrices929('pdf')">تصدير PDF</button>
 </div>
-<div class="btn-group" style="margin-top:12px;"><button class="btn-ghost" onclick="viewProductsReport927()">👁️ عرض التقرير</button><button class="btn-ghost" onclick="exportProductsReport('print')">🖨️ طباعة A4</button><button class="btn-ghost" onclick="exportProductsReport('80')">إيصال 80 مم</button><button onclick="exportProductsReport('pdf')">📄 معاينة / PDF</button></div>
-<div id="products-report-view927" hidden style="margin-top:16px;overflow-x:auto" aria-live="polite"></div>
+</div>
+<div class="card">
+<h3 style="color:var(--accent);margin-bottom:10px">تقرير المخزون والمبيعات</h3>
+<p style="color:var(--muted);font-size:13px;margin-bottom:10px">الرصيد الحالي، المباع وإجمالي مبيعات كل صنف. اترك التاريخ فارغًا لكل الفترات.</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+<div><label>المخزن</label><select id="pe-wh"></select></div>
+<div><label>المباع من تاريخ</label><input type="date" id="pe-from"></div>
+<div><label>إلى تاريخ</label><input type="date" id="pe-to"></div>
+</div>
+<div class="btn-group" style="margin-top:12px">
+<button class="btn-ghost" onclick="exportProductsReport('preview')">عرض / معاينة</button>
+<button class="btn-ghost" onclick="exportProductsReport('print')">طباعة A4</button>
+<button class="btn-ghost" onclick="exportProductsReport('80')">إيصال 80 مم</button>
+<button onclick="exportProductsReport('pdf')">تصدير PDF</button>
+</div>
+</div>
 </div>
 </div>
 </div>
@@ -912,7 +931,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.28 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.29 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -4229,6 +4248,51 @@ return all;
 
 // Product stock and sales report: cartons and pieces remain separate units.
 
+
+function buildProductPricesPreview929(rows){
+ const body=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.code||'—')}</td><td style="text-align:right">${esc(r.name)}</td><td>${reportPriceLabel928(r)}</td></tr>`).join('');
+ const file='قائمة_أسعار_المنتجات_'+dateStr(new Date())+'.pdf';
+ return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قائمة أسعار المنتجات</title>
+ <style>
+ *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+ @page{size:A4 landscape;margin:10mm}
+ body{margin:0;background:#eef2f5;color:#172f3e;line-height:1.5}
+ .toolbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px;background:white;position:sticky;top:0;z-index:2;border-bottom:1px solid #c5d2da}
+ button{font:700 15px Tahoma,Arial;cursor:pointer;border:1px solid #a9c1d0;background:#fff;color:#163b55;padding:10px 17px;border-radius:8px}
+ #report-content{background:white;margin:15px auto;padding:20px;width:min(1400px,calc(100% - 20px));overflow-x:auto}
+ .header{text-align:center;border-bottom:2px solid #344b5b;padding-bottom:8px;margin-bottom:12px}
+ .header h1{font-size:26px;margin:0}.header p{margin:3px 0}.shop-row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:right}
+ .title{font-size:20px;font-weight:bold;margin:8px 0}
+ table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px;text-align:center}
+ th,td{border:1px solid #344b5b;padding:10px 8px;vertical-align:middle;overflow-wrap:anywhere}
+ th,tfoot td{background:#dce7ed;font-weight:bold}
+ tbody tr:nth-child(even) td{background:#f2f6f8}
+ thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
+ .pdf-sheet928{width:277mm;background:white;color:#111;direction:rtl;display:flow-root;font:15px/1.5 Tahoma,Arial,sans-serif;margin:0;padding:0}
+ .pdf-sheet928 .header{margin:0 0 3mm;padding:0 0 2mm}.pdf-sheet928 .header h1{font-size:23px}
+ .pdf-sheet928 th,.pdf-sheet928 td{padding:5px 6px;font-size:15px}
+ .pdf-footer928{text-align:center;font-size:12px;padding:3mm 0 0}
+ @media print{body{background:white;color:black}.toolbar{display:none!important}#report-content{width:100%;margin:0;padding:0;overflow:visible}th,td{padding:7px 6px}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pdf-sheet928{display:none!important}}
+ </style></head><body>
+ <div class="toolbar"><button onclick="window.print()">طباعة A4</button><button id="report-pdf-button928" onclick="savePrices929()">حفظ PDF</button><span id="report-pdf-status928" role="status"></span></div>
+ <div id="report-content"><div class="header"><h1>أبو يونس</h1><div class="shop-row"><div><p>الإدارة: علاء اسامة</p><p>الهاتف: 01009253287 - 01114660510</p></div><p>العنوان: تلبنت قيصر بجوار مسجد سعد رسلان</p></div><div class="title">قائمة أسعار المنتجات</div><p>التاريخ: ${esc(new Date().toLocaleDateString('ar-EG'))}</p></div>
+ <div class="report-wide927"><table class="print-grid"><colgroup><col style="width:6%"><col style="width:17%"><col style="width:49%"><col style="width:28%"></colgroup><thead><tr><th>م</th><th>الكود</th><th>اسم المنتج</th><th>سعر البيع</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">عدد المنتجات: ${rows.length}</td></tr></tfoot></table></div></div>
+ <script>${ensurePrintPdf910.toString()}
+ ${downloadProductsPDF928.toString()}
+ function savePrices929(){return downloadProductsPDF928(${JSON.stringify(file).replace(/</g,'\u003c')})}
+ <\/script></body></html>`;
+}
+function exportProductPrices929(mode){
+ const rows=Object.keys(db.productMap||{}).sort((a,b)=>a.localeCompare(b,'ar',{numeric:true,sensitivity:'base'}))
+ .map(name=>({name,code:db.productMap[name]?.code||'',...reportSalePrices928(name)}));
+ if(!rows.length)return toast('لا توجد منتجات للعرض',true);
+ const w=window.open('','_blank','width=1050,height=760');
+ if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
+ try{
+  w.document.open();w.document.write(buildProductPricesPreview929(rows));w.document.close();
+  if(mode==='print'){try{w.focus()}catch{}w.print()}else if(mode==='pdf'){w.savePrices929()}
+ }catch(e){try{w.close()}catch{}errH(e)}
+}
 function reportSalePrices928(name){
  const p=db.productMap[name];if(!p)return {price:null,cartPrice:null,saleUnit:null};
  const unit=pref(name).unit;
@@ -4278,15 +4342,7 @@ function reportSettings927(){
  if(fromD&&toD&&fromD>toD){toast('تاريخ البداية بعد تاريخ النهاية',true);return null}
  return {wh,fromD,toD,period:(fromD||toD)?`${fromD||'البداية'} إلى ${toD||'اليوم'}`:'كل الفترات'};
 }
-async function viewProductsReport927(){
- const f=reportSettings927();if(!f)return;
- const box=elBy('products-report-view927');box.hidden=false;box.textContent='جاري تحميل التقرير…';
- try{
- const rows=await collectProductsReport927(f.wh,f.fromD,f.toD);
- box.innerHTML=`<p style="margin:8px 0">${esc(f.wh||'كل المخازن')} | ${esc(f.period)} | الرصيد الحالي والمبيعات بعد المرتجعات، وسعر البيع الحالي بالفاتورة</p>`+(rows.length?productReportTable927(rows):'<p>لا توجد بيانات</p>');
- }catch(e){box.textContent='تعذر تحميل التقرير: '+(e.message||e)}
-}
-
+function viewProductsReport927(){return exportProductsReport('preview')}
 async function downloadProductsPDF928(filename) {
  const root=document.getElementById('report-content');
  const source=root.querySelector('.report-wide927 table');
@@ -4490,6 +4546,8 @@ const period = (fromD || toD) ? `${fromD || 'البداية'} إلى ${toD || '�
 w.document.open();
 w.document.write(buildProductsReportHTML(rows, { wh: wh || 'كل المخازن', period }, mode));
 w.document.close();finishDocumentPrint910(w,mode);
+if(mode==='preview'||mode==='pdf')w.__alaaSelectPaper910?.('A4');
+if(mode==='pdf')w.downloadPDF();
 } catch (e) { try { w.close(); } catch (x) {} errH(e); }
 }
 
