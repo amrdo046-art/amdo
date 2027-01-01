@@ -911,7 +911,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.25 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.26 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -1627,9 +1627,9 @@ function receipt80Markup98(g,extra){
  const money=n=>esc(num_(n).toFixed(2));
  const line=(name,value)=>`<div class="kv"><span>${esc(name)}</span><b>${esc(value)}</b></div>`;
  const rows=g.items.map((i,k)=>{
-  const quantity=(num_(i.carton)?num_(i.carton)+' كرتونة':'')+(num_(i.carton)&&num_(i.piece)?' + ':'')+(num_(i.piece)?num_(i.piece)+' قطعة':'');
+  const quantity=[num_(i.carton)?num_(i.carton)+' كرتونة':'',num_(i.piece)?num_(i.piece)+' قطعة':''].filter(Boolean).join(' + ')||'0';
   const due=((num_(i.carton)+num_(i.piece))*cents96(i.price))/100;
-  return `<section class="item"><div class="name">${k+1}. ${esc(i.product)}</div><div class="kv"><span>${esc(quantity)} × ${money(i.price)}</span><b>${money(due)} ج.م</b></div></section>`
+  return `<tr><td>${k+1}</td><td class="rname">${esc(i.product)}<small>${esc(quantity)} × ${money(i.price)}</small></td><td>${money(due)}</td></tr>`
  }).join('');
  const subtotal=g.items.reduce((a,i)=>a+(num_(i.carton)+num_(i.piece))*cents96(i.price),0)/100;
  const discount=Math.max(0,(cents96(subtotal)-cents96(g.totalInvoice))/100);
@@ -1639,6 +1639,12 @@ function receipt80Markup98(g,extra){
  #receipt80{width:72mm;max-width:100%;margin:0 auto;padding:0;overflow-wrap:anywhere;line-height:1.35}
  .heading{text-align:center;border-bottom:2px solid #000;padding:2mm 0 1.5mm}.heading h1{font-size:20px;margin:0 0 1mm}.heading p{margin:1mm 0;font-size:11px}
  .meta{padding:2mm 0}.kv{display:flex;justify-content:space-between;gap:2mm;align-items:baseline;margin:1mm 0}.kv b{text-align:left;min-width:0}
+ .receipt-grid{width:100%;border-collapse:collapse;table-layout:fixed;margin:1mm 0}
+ .receipt-grid th,.receipt-grid td{border:1px solid #222;padding:1mm .6mm;text-align:center;overflow-wrap:anywhere;font-size:11px}
+ .receipt-grid .rname{text-align:right;font-weight:bold}
+ .receipt-grid small{display:block;font-size:10px;font-weight:normal}
+ .receipt-grid tr{break-inside:avoid;page-break-inside:avoid}
+ .receipt-grid thead{display:table-header-group}
  .item{border-top:1px dashed #333;padding:1.5mm 0;break-inside:avoid}.name{font-weight:700;font-size:13px}
  .total{border-top:2px solid #000;padding:1.5mm 0;break-inside:avoid}.grand{font-size:16px;font-weight:bold}
  .account{border-top:1px dashed #000;padding:1mm 0;font-size:11px}.footer{text-align:center;border-top:1px dashed #000;padding:2mm 0;font-size:11px}
@@ -1648,7 +1654,7 @@ function receipt80Markup98(g,extra){
  <div class="print-tools"><button id="receipt80-print" type="button">🖨️ طباعة 80 مم</button><button id="receipt80-close" type="button">إغلاق</button></div>
  <main id="receipt80"><header class="heading"><h1>أبو يونس</h1><strong>فاتورة مبيعات</strong><p>الإدارة: علاء اسامة</p><p dir="ltr">01009253287 - 01114660510</p><p>تلبنت قيصر بجوار مسجد سعد رسلان</p><p>${esc(new Date(g.timestamp).toLocaleString('ar-EG'))}</p></header>
  <section class="meta">${line('العميل',g.client)}${line('المخزن',g.warehouse)}${g.gov?line('المحافظة',g.gov):''}${g.phone?line('الهاتف',g.phone):''}${g.agent?line('المندوب',g.agent):''}</section>
- ${rows}<section class="total">${discount?line('قبل الخصم',money(subtotal)+' ج.م')+line('الخصم',money(discount)+' ج.م'):''}<div class="kv grand"><span>الإجمالي</span><b>${money(g.totalInvoice)} ج.م</b></div>${line('المدفوع',money(g.paid)+' ج.م')}${line('متبقي الفاتورة قبل التسوية',money(g.invoiceDebt)+' ج.م')}</section>
+ <table class="receipt-grid"><thead><tr><th style="width:9%">م</th><th>الصنف / الكمية / السعر</th><th style="width:24%">الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><section class="total">${discount?line('قبل الخصم',money(subtotal)+' ج.م')+line('الخصم',money(discount)+' ج.م'):''}<div class="kv grand"><span>الإجمالي</span><b>${money(g.totalInvoice)} ج.م</b></div>${line('المدفوع',money(g.paid)+' ج.م')}${line('متبقي الفاتورة قبل التسوية',money(g.invoiceDebt)+' ج.م')}</section>
  ${extra?`<section class="account">${line('رصيد دائن للعميل',money(extra.credit)+' ج.م')}${line('إجمالي المديونية الكلية',money(extra.totalDebt)+' ج.م')}${line('آخر سداد',extra.lastPaymentText)}</section>`:'<div class="account">رصيد الحساب الكلي: راجع كشف حساب العميل.</div>'}
  <div class="footer">شكراً لتعاملكم معنا</div></main></body></html>`
 }
@@ -1772,12 +1778,14 @@ function receiptLines99(g,extra){
  field('العميل',g.client,true);field('المخزن',g.warehouse);
  if(g.gov)field('المحافظة',g.gov);if(g.phone)field('الهاتف',g.phone);if(g.agent)field('المندوب',g.agent);
  add('────────────────────',false,true);
+ add('م | الصنف | الكمية × السعر | الإجمالي',true,true);
+ lines[lines.length-1].box=true;
  let subtotalCents=0;
  for(const [i,item] of g.items.entries()){
   const cart=num_(item.carton),piece=num_(item.piece),cents=(cart+piece)*cents96(item.price);subtotalCents+=cents;
-  add((i+1)+'. '+item.product,true);
+  add((i+1)+'. '+item.product,true);lines[lines.length-1].box=true;
   const q=[cart?cart+' كرتونة':'',piece?piece+' قطعة':''].filter(Boolean).join(' + ');
-  add(q+' × '+money(item.price)+' = '+money(cents/100));
+  add(q+' × '+money(item.price)+' = '+money(cents/100));lines[lines.length-1].box=true;
  }
  add('────────────────────',false,true);
  const discount=Math.max(0,(subtotalCents-cents96(g.totalInvoice))/100);
@@ -1811,7 +1819,11 @@ function receiptRowsRaster99(rows,width,compact=true){
  canvas.height=lines.length*lineHeight+pad*2;
  if(canvas.height>20000)throw Error('long');
  ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,width,canvas.height);ctx.fillStyle='#000';ctx.textBaseline='top';
- lines.forEach((row,i)=>{setFont(row.bold);ctx.textAlign=row.center?'center':'right';ctx.fillText(row.t,row.center?width/2:width-pad,pad+i*lineHeight)});
+ lines.forEach((row,i)=>{
+  const y=pad+i*lineHeight;
+  if(row.box){ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.strokeRect(2,y-1,width-4,lineHeight+1)}
+  setFont(row.bold);ctx.textAlign=row.center?'center':'right';ctx.fillText(row.t,row.center?width/2:width-pad,y)
+ });
  if(compact==='canvas')return canvas;
  const rgba=ctx.getImageData(0,0,width,canvas.height).data;
  return encodeReceiptBitmap99(rgba,width,canvas.height,compact);
@@ -2017,6 +2029,16 @@ function printableRows99(root){
    }
   }
   const headings=Array.from({length:Math.max(0,...grid.map(x=>x.length))},(_,k)=>grid.map(row=>row[k]).filter((v,i,a)=>v&&a.indexOf(v)===i).join(' '));
+  if(cls(table,'print-grid')){
+   if(headings.length)rows.push({t:headings.filter(Boolean).join(' | '),bold:true,center:true,box:true});
+   for(const row of all){
+    if(header.includes(row)||skip(row))continue;
+    const cells=Array.from(row.cells||[]).filter(c=>!skip(c)).map(c=>clean(text(c))).filter(Boolean);
+    if(cells.length)rows.push({t:cells.join(' | '),bold:row.parentElement?.tagName==='TFOOT',box:true});
+   }
+   return;
+  }
+
   for(const row of all){
    if(header.includes(row)||skip(row))continue;
    let k=0,fields=[];
@@ -2758,6 +2780,10 @@ return `
 .invoice-container .debt strong{color:#aa2826!important}
 .invoice-container th{background:#dceef7;color:#103e64;border-color:#789ab3}
 .invoice-container{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.invoice-container table{border-collapse:collapse;table-layout:auto}
+.invoice-container thead{display:table-header-group}
+.invoice-container tr{break-inside:avoid;page-break-inside:avoid}
+.invoice-container th,.invoice-container td{border:1px solid #243b4a!important}
 .invoice-container { max-width: 800px; margin: 20px auto; padding: 20px; background: white; }
 .header { text-align: center; border-bottom: 3px double #000; padding-bottom: 15px; margin-bottom: 20px; }
 .header h1 { font-size: 28px; margin-bottom: 4px; color: #000; letter-spacing: normal; }
@@ -2819,7 +2845,7 @@ return `
 <div class="info-item"><strong>المندوب:</strong> ${esc(g.agent) || '-'}</div>
 </div>
 </div>
-<table>
+<table class="print-grid">
 <thead>
 <tr>
 <th style="width:5%;">#</th>
@@ -4202,7 +4228,8 @@ return all;
 function buildProductsReportHTML(rows, meta, mode) {
 const fmt = n => (Math.round(num_(n) * 100) / 100).toString();
 const tot = rows.reduce((a, r) => ({ sc: a.sc + r.stockC, sp: a.sp + r.stockP, oc: a.oc + r.soldC, op: a.op + r.soldP }), { sc: 0, sp: 0, oc: 0, op: 0 });
-const body = rows.map((r, i) => `<tr data-k="${esc(r.name)}"><td>${i + 1}</td><td>${esc(r.code || '-')}</td><td style="text-align:right">${esc(r.name)}</td><td>${fmt(r.stockC)}</td><td>${fmt(r.stockP)}</td><td>${fmt(r.soldC)}</td><td>${fmt(r.soldP)}</td></tr>`).join('');
+const sorted=[...rows].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar',{numeric:true,sensitivity:'base'}));
+const body=sorted.map((r,i)=>`<tr data-k="${esc(r.name)}"><td>${i+1}</td><td>${esc(r.code||'-')}</td><td style="text-align:right">${esc(r.name)}</td><td>${r.price==null?'—':num_(r.price).toFixed(2)}</td></tr>`).join('');
 const dateStr = new Date().toLocaleDateString('ar-EG');
 const fname = 'تقرير_المنتجات_' + new Date().toISOString().slice(0, 10);
 return `<!DOCTYPE html>
@@ -4230,7 +4257,7 @@ th { background: #eee; }
 tfoot td { background: #f3f3f3; font-weight: bold; }
 tr { page-break-inside: avoid; }
 thead { display: table-header-group; }
-@media print { .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } }
+@media print { @page{size:A4 portrait;margin:10mm} .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } .header{margin:0 0 3mm;padding:0 0 2mm} .header h1{font-size:20px} .shop-row{display:flex} .title{margin:2mm 0 0} thead{display:table-header-group} tr{break-inside:avoid;page-break-inside:avoid} th,td{border:1px solid #243b4a!important} }
 body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pdfmode .noprint { display: none !important; }
 .cbox { width: 34px; height: 26px; padding: 0; border: 1px solid #999; border-radius: 4px; cursor: pointer; background: none; }
@@ -4242,16 +4269,16 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <div class="wrap" id="report-content">
 <div class="header">
 <h1>أبو يونس</h1>
-<div class="title">تقرير المنتجات: الأكواد والرصيد والمباع</div>
 <div class="shop-row">
 <div><p class="shop-sub"><strong>الإدارة:</strong> علاء اسامة</p><p class="shop-sub"><strong>الهاتف:</strong> 01009253287 - 01114660510</p></div>
 <div><p class="shop-sub"><strong>العنوان:</strong> تلبنت قيصر بجوار مسجد سعد رسلان</p></div>
 </div>
-<p class="date"><strong>التاريخ:</strong> ${esc(dateStr)} — المخزن: ${esc(meta.wh)} — فترة المبيعات: ${esc(meta.period)}</p>
+<div class="title">قائمة المنتجات وأسعار البيع</div>
+<p class="date"><strong>التاريخ:</strong> ${esc(dateStr)} — المخزن: ${esc(meta.wh)}</p>
 </div>
-<table><thead><tr><th rowspan="2">م</th><th rowspan="2">الكود</th><th rowspan="2">المنتج</th><th colspan="2">الرصيد المتاح</th><th colspan="2">العدد المباع</th><th rowspan="2" class="noprint">لون</th></tr><tr><th>كرتونة</th><th>قطعة</th><th>كرتونة</th><th>قطعة</th></tr></thead>
+<table class="print-grid"><thead><tr><th>م</th><th>الكود</th><th>الاسم</th><th>سعر البيع</th><th class="noprint">لون</th></tr></thead>
 <tbody>${body}</tbody>
-<tfoot><tr><td colspan="3">الإجمالي (${rows.length} منتج)</td><td>${fmt(tot.sc)}</td><td>${fmt(tot.sp)}</td><td>${fmt(tot.oc)}</td><td>${fmt(tot.op)}</td><td class="noprint"></td></tr></tfoot></table>
+<tfoot><tr><td colspan="4">عدد المنتجات: ${sorted.length}</td><td class="noprint"></td></tr></tfoot></table>
 </div>
 <script>
 ${ensurePrintPdf910.toString()}
@@ -4308,7 +4335,8 @@ if (toD) q = q.lt('created_at', dayRangeISO(toD).endISO);
 return q;
 })]);
 const map = {};
-const get = n => (map[n] = map[n] || { name: n, code: (db.productMap[n] || {}).code || '', stockC: 0, stockP: 0, soldC: 0, soldP: 0 });
+const get = n => (map[n] = map[n] || { name: n, code: (db.productMap[n] || {}).code || '', price: db.productMap[n]?.price ?? null, stockC: 0, stockP: 0, soldC: 0, soldP: 0 });
+if(!wh)Object.keys(db.productMap||{}).forEach(get);
 invRows.forEach(r => { const o = get(r.product_name); o.stockC += num_(r.carton); o.stockP += num_(r.piece); });
 /* المنتج المحذوف (مش في المخزون ولا في جدول products) ميظهرش في التقرير حتى لو ليه مبيعات قديمة */
 const liveNames = new Set([...invRows.map(r => r.product_name), ...Object.keys(db.productMap || {})]);
@@ -4478,8 +4506,8 @@ hideL();
 } catch (e) { errH(e); }
 }
 function buildListPageHTML(listName, rows, mode) {
-const hasQty = rows.some(r => num_(r.qty) > 0);
-const body = rows.map((r, i) => `<tr data-k="${esc(r.product_name)}"><td>${i + 1}</td><td>${esc((db.productMap[r.product_name] || {}).code || '-')}</td><td style="text-align:right">${esc(r.product_name)}</td><td>${num_(r.price).toFixed(2)}</td>${hasQty ? `<td>${num_(r.qty)}</td>` : ''}</tr>`).join('');
+const sorted=[...rows].sort((a,b)=>String(a.product_name||'').localeCompare(String(b.product_name||''),'ar',{numeric:true,sensitivity:'base'}));
+const body=sorted.map((r,i)=>`<tr data-k="${esc(r.product_name)}"><td>${i+1}</td><td>${esc((db.productMap[r.product_name]||{}).code||'-')}</td><td style="text-align:right">${esc(r.product_name)}</td><td>${num_(r.price).toFixed(2)}</td></tr>`).join('');
 const dateStr = new Date().toLocaleDateString('ar-EG');
 const fname = ('ليستة_' + listName).replace(/[\\/:*?"<>|\s]+/g, '_');
 return `<!DOCTYPE html>
@@ -4505,7 +4533,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13p
 th, td { border: 1px solid #000; padding: 7px 6px; }
 th { background: #eee; }
 tr { page-break-inside: avoid; }
-@media print { .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } }
+@media print { @page{size:A4 portrait;margin:10mm} .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } .header{margin:0 0 3mm;padding:0 0 2mm} .header h1{font-size:20px} .shop-row{display:flex} .title{margin:2mm 0 0} thead{display:table-header-group} tr{break-inside:avoid;page-break-inside:avoid} th,td{border:1px solid #243b4a!important} }
 body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pdfmode .noprint { display: none !important; }
 .cbox { width: 34px; height: 26px; padding: 0; border: 1px solid #999; border-radius: 4px; cursor: pointer; background: none; }
@@ -4517,14 +4545,14 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 <div class="wrap" id="list-content">
 <div class="header">
 <h1>أبو يونس</h1>
-<div class="title">${esc(listName)}</div>
 <div class="shop-row">
 <div><p class="shop-sub"><strong>الإدارة:</strong> علاء اسامة</p><p class="shop-sub"><strong>الهاتف:</strong> 01009253287 - 01114660510</p></div>
 <div><p class="shop-sub"><strong>العنوان:</strong> تلبنت قيصر بجوار مسجد سعد رسلان</p></div>
 </div>
+<div class="title">${esc(listName)}</div>
 <p class="date"><strong>التاريخ:</strong> ${esc(dateStr)}</p>
 </div>
-<table><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>السعر</th>${hasQty ? '<th>العدد</th>' : ''}<th class="noprint">لون</th></tr></thead><tbody>${body}</tbody></table>
+<table class="print-grid"><thead><tr><th>م</th><th>الكود</th><th>الاسم</th><th>سعر البيع</th><th class="noprint">لون</th></tr></thead><tbody>${body}</tbody></table>
 </div>
 <script>
 ${ensurePrintPdf910.toString()}
@@ -5197,6 +5225,15 @@ function setupPaper(w,paper){
 .ticket .sg span{display:block;margin-top:16px}
 .ticket .grid,.ticket .grid-2,.ticket .row-item,.ticket .card{display:block!important;width:100%!important;padding:2px!important;margin:0!important}
 .ticket .skipCell,.ticket tr.rowTitle,.ticket td.noprint,.ticket th.noprint,.ticket [hidden]{display:none!important}
+/* Keep actual table cells on thermal paper, rather than flattening rows into text. */
+.ticket table.print-grid{display:table!important;width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;border:1px solid #000!important}
+.ticket .print-grid thead{display:table-header-group!important}
+.ticket .print-grid tbody{display:table-row-group!important}
+.ticket .print-grid tfoot{display:table-footer-group!important}
+.ticket .print-grid tr{display:table-row!important;border:0!important;padding:0!important}
+.ticket .print-grid td,.ticket .print-grid th{display:table-cell!important;border:1px solid #000!important;padding:2px 1px!important;font-size:10px!important;text-align:center!important;background:white!important}
+.ticket .print-grid th.noprint,.ticket .print-grid td.noprint,.ticket .print-grid td.skipCell{display:none!important}
+.ticket .print-grid .ticketLabel{display:none!important}
 `;
  css.textContent=thermal+`
 html,body{margin:0;padding:0}
@@ -5276,9 +5313,10 @@ body{background:#eef3f6}
  }
  function labelRows(){
   for(const table of root.querySelectorAll('table')){
+   if(table.classList.contains('print-grid'))continue;
    const first=table.rows[0];if(!first)continue;
    const headings=first.querySelector('th')?[...first.cells].map(c=>c.innerText.trim()):[];
-   if(root.id==='report-content')headings.splice(0,headings.length,'م','الكود','المنتج','رصيد كرتونة','رصيد قطعة','مباع كرتونة','مباع قطعة');
+
    if(headings.length&&!table.tHead)first.classList.add('rowTitle');
    for(const row of table.rows){
     if(row.parentElement.tagName==='THEAD'||row.classList.contains('rowTitle'))continue;
@@ -5324,7 +5362,7 @@ body{background:#eef3f6}
   const host=document.createElement('div'),styles=document.createElement('style');
   styles.textContent=thermal;host.append(styles);
   const copy=document.importNode(root,true);
-  copy.querySelectorAll('script,style,.noprint,.skipCell,.rowTitle,thead').forEach(x=>x.remove());
+  copy.querySelectorAll('script,style,.noprint,.skipCell,.rowTitle,table:not(.print-grid) thead').forEach(x=>x.remove());
   copy.removeAttribute('id');host.append(copy);host.dir='rtl';
   const job=window.html2pdf().set({
    margin:[4,4,4,4],pagebreak:{mode:['css'],avoid:['tr','.totals']},
