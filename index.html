@@ -912,7 +912,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.27 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.28 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -4228,18 +4228,31 @@ return all;
 }
 
 // Product stock and sales report: cartons and pieces remain separate units.
+
+function reportSalePrices928(name){
+ const p=db.productMap[name];if(!p)return {price:null,cartPrice:null,saleUnit:null};
+ const unit=pref(name).unit;
+ return {price:p.price??null,cartPrice:unit==='both'?(p.cart??null):null,saleUnit:unit};
+}
+function reportPriceLabel928(r,compact=false){
+ const fmt=v=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toFixed(2);
+ if(r.saleUnit==='both')return 'قطعة: '+fmt(r.price)+(compact?' / ':'<br>')+'كرتونة: '+fmt(r.cartPrice);
+ if(r.saleUnit==='c')return 'كرتونة: '+fmt(r.price);
+ if(r.saleUnit==='p')return 'قطعة: '+fmt(r.price);
+ return fmt(r.price);
+}
 function productReportTable927(rows) {
  const sorted=[...rows].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true,sensitivity:'base'}));
  const money=n=>num_(n).toFixed(2);
  const totals=sorted.reduce((a,r)=>({sc:a.sc+r.stockC,sp:a.sp+r.stockP,scs:a.scs+r.soldC,sps:a.sps+r.soldP,cents:a.cents+r.salesCents}),{sc:0,sp:0,scs:0,sps:0,cents:0});
- const body=sorted.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.code||'—')}</td><td style="text-align:right">${esc(r.name)}</td><td>${num_(r.stockC)}</td><td>${num_(r.stockP)}</td><td>${num_(r.soldC)}</td><td>${num_(r.soldP)}</td><td>${r.price==null?'—':money(r.price)}</td><td>${money(r.salesCents/100)}</td></tr>`).join('');
- return `<table class="print-grid" style="width:100%;border-collapse:collapse;text-align:center"><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>مخزون كرتونة</th><th>مخزون قطعة</th><th>مباع كرتونة</th><th>مباع قطعة</th><th>سعر البيع</th><th>إجمالي المبيعات</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3">الإجمالي: ${sorted.length} صنف</td><td>${totals.sc}</td><td>${totals.sp}</td><td>${totals.scs}</td><td>${totals.sps}</td><td>—</td><td>${money(totals.cents/100)}</td></tr></tfoot></table>`;
+ const body=sorted.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.code||'—')}</td><td style="text-align:right">${esc(r.name)}</td><td>${num_(r.stockC)}</td><td>${num_(r.stockP)}</td><td>${num_(r.soldC)}</td><td>${num_(r.soldP)}</td><td>${reportPriceLabel928(r)}</td><td>${money(r.salesCents/100)}</td></tr>`).join('');
+ return `<table class="print-grid" style="width:100%;border-collapse:collapse;text-align:center"><colgroup><col style="width:4%"><col style="width:9%"><col style="width:24%"><col style="width:10%"><col style="width:9%"><col style="width:10%"><col style="width:9%"><col style="width:11%"><col style="width:14%"></colgroup><thead><tr><th>م</th><th>الكود</th><th>المنتج</th><th>مخزون كرتونة</th><th>مخزون قطعة</th><th>مباع كرتونة</th><th>مباع قطعة</th><th>سعر البيع بالفاتورة</th><th>إجمالي المبيعات</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3">الإجمالي: ${sorted.length} صنف</td><td>${totals.sc}</td><td>${totals.sp}</td><td>${totals.scs}</td><td>${totals.sps}</td><td>—</td><td>${money(totals.cents/100)}</td></tr></tfoot></table>`;
 }
 
 function productReportThermal927(rows){
  const money=n=>num_(n).toFixed(2);
  const sorted=[...rows].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar',{numeric:true,sensitivity:'base'}));
- const body=sorted.map((r,i)=>`<tr><td colspan="2"><b>${i+1}. ${esc(r.name)}</b> | ${esc(r.code||'—')}</td></tr><tr><td>مخزون كرتونة: ${num_(r.stockC)}</td><td>قطعة: ${num_(r.stockP)}</td></tr><tr><td>مباع كرتونة: ${num_(r.soldC)}</td><td>قطعة: ${num_(r.soldP)}</td></tr><tr><td>سعر البيع: ${r.price==null?'—':money(r.price)}</td><td>المبيعات: ${money(r.salesCents/100)}</td></tr>`).join('');
+ const body=sorted.map((r,i)=>`<tr><td colspan="2"><b>${i+1}. ${esc(r.name)}</b> | ${esc(r.code||'—')}</td></tr><tr><td>مخزون كرتونة: ${num_(r.stockC)}</td><td>قطعة: ${num_(r.stockP)}</td></tr><tr><td>مباع كرتونة: ${num_(r.soldC)}</td><td>قطعة: ${num_(r.soldP)}</td></tr><tr><td>سعر البيع: ${reportPriceLabel928(r,true)}</td><td>المبيعات: ${money(r.salesCents/100)}</td></tr>`).join('');
  const total=sorted.reduce((a,r)=>a+r.salesCents,0);
  return `<table class="print-grid report-narrow927"><tbody>${body}</tbody><tfoot><tr><td colspan="2">إجمالي المبيعات: ${money(total/100)}</td></tr></tfoot></table>`;
 }
@@ -4253,7 +4266,7 @@ async function collectProductsReport927(wh,fromD,toD) {
  return q})
  ]);
  const map=new Map();
- const get=n=>{if(!n)return null;if(!map.has(n)){const p=db.productMap[n]||{};map.set(n,{name:n,code:p.code||'',price:p.price??null,stockC:0,stockP:0,soldC:0,soldP:0,salesCents:0})}return map.get(n)};
+ const get=n=>{if(!n)return null;if(!map.has(n)){const p=db.productMap[n]||{};map.set(n,{name:n,code:p.code||'',...reportSalePrices928(n),stockC:0,stockP:0,soldC:0,soldP:0,salesCents:0})}return map.get(n)};
  if(!wh)Object.keys(db.productMap||{}).forEach(get);
  invRows.forEach(r=>{const o=get(r.product_name);if(o){o.stockC+=num_(r.carton);o.stockP+=num_(r.piece)}});
  // Sales rows already reflect customer returns. Do not subtract returns twice.
@@ -4270,8 +4283,91 @@ async function viewProductsReport927(){
  const box=elBy('products-report-view927');box.hidden=false;box.textContent='جاري تحميل التقرير…';
  try{
  const rows=await collectProductsReport927(f.wh,f.fromD,f.toD);
- box.innerHTML=`<p style="margin:8px 0">${esc(f.wh||'كل المخازن')} | ${esc(f.period)} | الرصيد الحالي والمبيعات بعد المرتجعات</p>`+(rows.length?productReportTable927(rows):'<p>لا توجد بيانات</p>');
+ box.innerHTML=`<p style="margin:8px 0">${esc(f.wh||'كل المخازن')} | ${esc(f.period)} | الرصيد الحالي والمبيعات بعد المرتجعات، وسعر البيع الحالي بالفاتورة</p>`+(rows.length?productReportTable927(rows):'<p>لا توجد بيانات</p>');
  }catch(e){box.textContent='تعذر تحميل التقرير: '+(e.message||e)}
+}
+
+async function downloadProductsPDF928(filename) {
+ const root=document.getElementById('report-content');
+ const source=root.querySelector('.report-wide927 table');
+ const status=document.getElementById('report-pdf-status928');
+ const button=document.getElementById('report-pdf-button928');
+ if(window.__productsPdfBusy928)return;
+ window.__productsPdfBusy928=true;
+ if(button)button.disabled=true;
+ const say=t=>{if(status)status.textContent=t};
+ let host;
+ try{
+  say('جاري تجهيز جميع الصفحات…');
+  await Promise.all([ensurePrintPdf910(window),document.fonts?.ready||Promise.resolve()]);
+  const originals=[...source.tBodies[0].rows];
+  if(!originals.length)throw Error('لا توجد منتجات');
+  host=document.createElement('div');host.dir='rtl';host.lang='ar';
+  host.style.cssText='position:absolute;left:-15000px;top:0;width:277mm;pointer-events:none';
+  document.body.appendChild(host);
+  const sheets=[],limit=185*96/25.4;
+  function makeSheet(){
+   const sheet=document.createElement('section');sheet.className='pdf-sheet928';
+   sheet.appendChild(root.querySelector('.header').cloneNode(true));
+   const table=source.cloneNode(false);
+   for(const child of source.children)if(child.tagName==='COLGROUP'||child.tagName==='THEAD')table.appendChild(child.cloneNode(true));
+   const body=document.createElement('tbody');table.appendChild(body);sheet.appendChild(table);
+   const foot=document.createElement('div');foot.className='pdf-footer928';foot.textContent='صفحة 0000 من 0000';sheet.appendChild(foot);
+   host.appendChild(sheet);return {sheet,body,foot};
+  }
+  let current=makeSheet();sheets.push(current);
+  for(const row of originals){
+   let copy=row.cloneNode(true);current.body.appendChild(copy);
+   if(current.sheet.getBoundingClientRect().height>limit){
+    copy.remove();
+    if(!current.body.rows.length)throw Error('اسم صنف أطول من الصفحة؛ استخدم طباعة الجهاز');
+    current=makeSheet();sheets.push(current);copy=row.cloneNode(true);current.body.appendChild(copy);
+    if(current.sheet.getBoundingClientRect().height>limit)throw Error('اسم صنف أطول من الصفحة؛ استخدم طباعة الجهاز');
+   }
+  }
+  // Include the original totals once, on the final sheet or on a new sheet if needed.
+  const totals=source.tFoot?.cloneNode(true);
+  if(totals){
+   current.body.parentElement.appendChild(totals);
+   if(current.sheet.getBoundingClientRect().height>limit){
+    totals.remove();
+    // Keep the last product with the grand total when the page is full.
+    const last=current.body.lastElementChild;
+    current=makeSheet();sheets.push(current);
+    if(last)current.body.appendChild(last);
+    current.body.parentElement.appendChild(totals);
+    if(current.sheet.getBoundingClientRect().height>limit)throw Error('تعذر ضبط صفحة الإجمالي');
+   }
+  }
+  if(sheets.reduce((n,p)=>n+p.body.rows.length,0)!==originals.length)throw Error('عدد الأصناف غير متطابق');
+  sheets.forEach((p,i)=>p.foot.textContent='صفحة '+(i+1)+' من '+sheets.length+' | عدد الأصناف '+originals.length);
+  const options={margin:[10,10,10,10],image:{type:'jpeg',quality:.96},
+   html2canvas:{scale:1.8,backgroundColor:'#ffffff',useCORS:true,scrollX:0,scrollY:0,logging:false},
+   jsPDF:{unit:'mm',format:'a4',orientation:'landscape',compress:true},pagebreak:{mode:[]}};
+  let pdf=null;
+  for(let i=0;i<sheets.length;i++){
+   say('جاري تحويل صفحة '+(i+1)+' من '+sheets.length+'…');
+   const worker=html2pdf().set(options).from(sheets[i].sheet).toCanvas();
+   const canvas=await worker.get('canvas');
+   if(!canvas?.width||!canvas?.height)throw Error('تعذر رسم صفحة');
+   const sample=document.createElement('canvas');sample.width=80;sample.height=60;
+   const ctx=sample.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,80,60);ctx.drawImage(canvas,0,0,80,60);
+   const pixels=ctx.getImageData(0,0,80,60).data;
+   if(!pixels.some((v,k)=>k%4===0&&v<210))throw Error('صفحة PDF فارغة');
+   if(i===0){
+    pdf=await worker.toPdf().get('pdf');
+    if(!pdf||pdf.getNumberOfPages()!==1)throw Error('تعذر ضبط الصفحة الأولى');
+   }else{
+    const height=277*canvas.height/canvas.width;
+    if(height>190)throw Error('تجاوزت الصفحة مساحة الطباعة');
+    pdf.addPage('a4','landscape');pdf.addImage(canvas,'JPEG',10,10,277,height,undefined,'FAST');
+   }
+  }
+  if(pdf.getNumberOfPages()!==sheets.length)throw Error('عدد صفحات PDF غير مطابق');
+  await pdf.save(filename,{returnPromise:true});
+  say('تم حفظ '+originals.length+' صنف في '+sheets.length+' صفحة.');
+ }catch(e){say('تعذر إكمال PDF: '+(e.message||e)+' . استخدم طباعة الجهاز ثم حفظ PDF.')}
+ finally{host?.remove();window.__productsPdfBusy928=false;if(button)button.disabled=false}
 }
 function buildProductsReportHTML(rows, meta, mode) {
 const fmt = n => (Math.round(num_(n) * 100) / 100).toString();
@@ -4288,7 +4384,7 @@ return `<!DOCTYPE html>
 <title>تقرير المنتجات</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, Arial, sans-serif; }
-@page { size: A4 portrait; margin: 15mm 10mm; }
+@page { size: A4 landscape; margin: 10mm; }
 body { background: white; color: black; font-size: 13px; line-height: 1.5; }
 .toolbar { background: #f5f5f5; padding: 10px; border-bottom: 1px solid #ddd; display: flex; gap: 10px; justify-content: center; position: sticky; top: 0; }
 .toolbar button { padding: 8px 16px; border: none; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: bold; }
@@ -4305,7 +4401,30 @@ th { background: #eee; }
 tfoot td { background: #f3f3f3; font-weight: bold; }
 tr { page-break-inside: avoid; }
 thead { display: table-header-group; }
-@media print { @page{size:A4 portrait;margin:10mm} .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } .header{margin:0 0 3mm;padding:0 0 2mm} .header h1{font-size:20px} .shop-row{display:flex} .title{margin:2mm 0 0} thead{display:table-header-group} tr{break-inside:avoid;page-break-inside:avoid} th,td{border:1px solid #243b4a!important} }
+@media print { @page{size:A4 landscape;margin:10mm} .noprint { display: none !important; } .toolbar { display: none !important; } .wrap { margin: 0; padding: 0; max-width: 100%; } .header{margin:0 0 3mm;padding:0 0 2mm} .header h1{font-size:20px} .shop-row{display:flex} .title{margin:2mm 0 0} thead{display:table-header-group} tr{break-inside:avoid;page-break-inside:avoid} th,td{border:1px solid #243b4a!important} }
+
+/* Wide, readable report. The thermal layout remains separate. */
+#report-content[data-report-layout="wide"]:not(.ticket){max-width:1400px!important;width:calc(100% - 24px)!important;margin:12px auto!important;padding:20px!important;overflow-x:auto!important}
+.report-wide927 table,.pdf-sheet928 table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.6}
+.report-wide927 table{min-width:900px}
+.report-wide927 th,.report-wide927 td,.pdf-sheet928 th,.pdf-sheet928 td{padding:10px 7px!important;border:1px solid #344b5b!important;vertical-align:middle;overflow-wrap:anywhere;white-space:normal}
+.report-wide927 th,.pdf-sheet928 th{background:#dce7ed!important;color:#102a3a;font-weight:700}
+.report-wide927 tbody tr:nth-child(even) td,.pdf-sheet928 tbody tr:nth-child(even) td{background:#f2f6f8!important}
+.pdf-sheet928{width:277mm!important;background:white!important;color:#111!important;direction:rtl!important;box-sizing:border-box!important;display:flow-root!important;margin:0!important;padding:0!important;font:15px/1.5 Tahoma,Arial,sans-serif!important}
+.pdf-sheet928 .header{margin:0 0 3mm!important;padding:0 0 2mm!important;border-bottom:2px solid #344b5b!important}
+.pdf-sheet928 .header h1{font-size:23px!important;margin:0!important}
+.pdf-sheet928 .shop-sub,.pdf-sheet928 .date,.pdf-sheet928 .title{margin:1px 0!important;font-size:13px!important}
+.pdf-sheet928 .shop-row{display:flex!important;justify-content:space-between!important}
+.pdf-sheet928 table{margin:2mm 0 0!important;font-size:14px!important}
+.pdf-sheet928 th,.pdf-sheet928 td{padding:5px 6px!important;line-height:1.45!important}
+.pdf-footer928{text-align:center;font-size:12px;padding:3mm 0 0;color:#344b5b}
+@media print{
+ #report-content[data-report-layout="wide"]:not(.ticket){width:100%!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important}
+ .report-wide927 table{min-width:0!important;font-size:13px!important}
+ .report-wide927 td,.report-wide927 th{padding:6px!important}
+ .pdf-sheet928{display:none!important}
+}
+
 .report-roll927{display:none!important}.ticket .report-roll927{display:block!important}.ticket .report-wide927{display:none!important}
 body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pdfmode .noprint { display: none !important; }
@@ -4314,8 +4433,8 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 </style>
 </head>
 <body>
-<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">الرصيد الحالي والمبيعات حسب الفترة المحددة</span></div>
-<div class="wrap" id="report-content">
+<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" id="report-pdf-button928" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">أسعار البيع الحالية بالفاتورة؛ إجمالي المبيعات من الفواتير المسجلة حسب الفترة</span><span id="report-pdf-status928" role="status"></span></div>
+<div class="wrap" id="report-content" data-report-layout="wide">
 <div class="header">
 <h1>أبو يونس</h1>
 <div class="shop-row">
@@ -4329,14 +4448,8 @@ ${table}
 </div>
 <script>
 ${ensurePrintPdf910.toString()}
-function downloadPDF() {
-var el = document.getElementById('report-content');
-var opt = { margin: [10, 10, 10, 10], filename: ${JSON.stringify(fname+'.pdf').replace(/</g,'\\u003c')}, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scrollX:0, scrollY:0, scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true }, pagebreak: { mode: ['css', 'legacy'] } };
-if(window.__alaaExportBusy910)return;
-window.__alaaExportBusy910=true;
-var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-Promise.all([ready,ensurePrintPdf910(window)]).then(function () { document.body.classList.add('pdfmode'); return html2pdf().set(opt).from(el).save(); }).catch(function (err) { alert('خطأ: ' + err.message); }).finally(function () { document.body.classList.remove('pdfmode');window.__alaaExportBusy910=false; });
-}
+${downloadProductsPDF928.toString()}
+function downloadPDF(){return downloadProductsPDF928(${JSON.stringify(fname+'.pdf').replace(/</g,'\\u003c')})}
 var RC_KEY = 'rowcolors_report';
 var saved = {};
 try { saved = JSON.parse(localStorage.getItem(RC_KEY) || '{}'); } catch (e) {}
@@ -4570,7 +4683,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 </style>
 </head>
 <body>
-<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">الرصيد الحالي والمبيعات حسب الفترة المحددة</span></div>
+<div class="toolbar"><button style="background:#2563eb;color:#fff" onclick="window.print()">🖨️ طباعة</button><button style="background:#16a34a;color:#fff" onclick="downloadPDF()">📄 حفظ PDF</button><span style="align-self:center;font-size:12px;color:#555">أسعار البيع الحالية بالفاتورة؛ إجمالي المبيعات من الفواتير المسجلة حسب الفترة</span></div>
 <div class="wrap" id="list-content">
 <div class="header">
 <h1>أبو يونس</h1>
@@ -5336,7 +5449,7 @@ body{background:#eef3f6}
  function clearFile(){shareFile=null;share.textContent='مشاركة الإيصال PDF'}
  function size(){
   const h=roll?Math.max(90,Math.ceil(root.getBoundingClientRect().height*25.4/96)+12):297;
-  const rule=roll?'@page{size:80mm '+Math.min(1200,h)+'mm;margin:4mm}':'@page{size:A4 portrait;margin:12mm 10mm}';
+  const rule=roll?'@page{size:80mm '+Math.min(1200,h)+'mm;margin:4mm}':root.dataset.reportLayout==='wide'?'@page{size:A4 landscape;margin:10mm}':'@page{size:A4 portrait;margin:12mm 10mm}';
   if(page.textContent!==rule)page.textContent=rule;
   return h
  }
