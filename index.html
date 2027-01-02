@@ -931,7 +931,7 @@ CURRENT_USER = session.user;
 await loadInitialData();
 document.getElementById('lock-screen').style.display = 'none';
 document.getElementById('app').style.display = 'block';
-document.getElementById('current-user-label').textContent = `V9.31 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
+document.getElementById('current-user-label').textContent = `V9.33 · 👤 ${profile.full_name || session.user.email} — ${profile.role === 'admin' ? 'مدير' : 'مندوب'}`;
 if (CURRENT_ROLE === "agent") {
 document.getElementById('nav-menu').style.display = 'none';
 document.getElementById('admin-sales-search').style.display = 'none';
@@ -4271,7 +4271,8 @@ function buildRasterPDF931(images){
  add('trailer\n<< /Size '+count+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(parts,{type:'application/pdf'});
 }
-async function downloadCustomerPDF931(filename){
+async function downloadCustomerPDF931(filename,mode='pdf'){
+ if(mode==='print'&&document.body.classList.contains('print-ready932')&&document.querySelector('.print-raster932')){window.print();return}
  if(window.__customerPDFBusy931)return;
  const status=document.getElementById('report-pdf-status928'),button=document.getElementById('report-pdf-button928');
  const say=t=>{if(status)status.textContent=t};
@@ -4334,13 +4335,13 @@ async function downloadCustomerPDF931(filename){
   const date=head?.lastElementChild?.textContent||'';
   const headers=['م','الكود','اسم المنتج','سعر البيع'],images=[];
   function text(ctx,value,x,cy,sz,bold,align,dir='rtl'){
-   font(ctx,sz,bold);ctx.direction=dir;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle='#172c39';ctx.fillText(String(value),x,cy);
+   font(ctx,sz,bold);ctx.direction=dir;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle='#111111';ctx.fillText(String(value),x,cy);
   }
   function cells(ctx,lists,yy,h,header=false,shade=false){
    for(let i=0;i<4;i++){
     const x=lefts[i],w=widths[i];
-    ctx.fillStyle=header?'#dce7ed':shade?'#f2f6f8':'#ffffff';ctx.fillRect(x,yy,w,h);
-    ctx.strokeStyle='#344b5b';ctx.lineWidth=.3;ctx.strokeRect(x,yy,w,h);
+    ctx.fillStyle=header?'#e9edf0':shade?'#f8f8f8':'#ffffff';ctx.fillRect(x,yy,w,h);
+    ctx.strokeStyle='#404040';ctx.lineWidth=.3;ctx.strokeRect(x,yy,w,h);
     const lines=lists[i],sz=header?4.2:size,lh=header?5.6:lineH;
     let cy=yy+(h-lines.length*lh)/2+lh/2;
     for(const line of lines){
@@ -4354,14 +4355,14 @@ async function downloadCustomerPDF931(filename){
   })}
   for(let p=0;p<pages.length;p++){
    say('جاري تجهيز صفحة '+(p+1)+' من '+pages.length+'…');
-   canvas=document.createElement('canvas');canvas.width=1260;canvas.height=1782;
+   canvas=document.createElement('canvas');canvas.width=1470;canvas.height=2079;
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('المتصفح لا يدعم رسم PDF');
-   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(6,6);
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(7,7);
    text(ctx,shop,105,16,6,true,'center');
    let hy=23;
    for(const line of details){text(ctx,line,105,hy,3.65,false,'center');hy+=5}
    text(ctx,title,105,43,5,true,'center');text(ctx,date,105,49,3.5,false,'center');
-   ctx.strokeStyle='#344b5b';ctx.lineWidth=.4;ctx.beginPath();ctx.moveTo(12,53);ctx.lineTo(198,53);ctx.stroke();
+   ctx.strokeStyle='#404040';ctx.lineWidth=.4;ctx.beginPath();ctx.moveTo(12,53);ctx.lineTo(198,53);ctx.stroke();
    cells(ctx,headers.map(x=>[x]),55,10,true);
    let yy=top;
    pages[p].forEach((r,i)=>{cells(ctx,r.lines,yy,r.height,false,i%2===1);yy+=r.height});
@@ -4372,11 +4373,31 @@ async function downloadCustomerPDF931(filename){
    canvas.width=1;canvas.height=1;canvas=null;
    await new Promise(r=>setTimeout(r,0));
   }
+  if(mode==='print'){
+   // Use the exact white A4 raster pages used for PDF. Android dark themes
+   // must not recolor the HTML table in the system print preview.
+   const old=document.querySelector('.print-raster932');old?.remove();
+   for(const u of (window.__pricePrintURLs932||[]))URL.revokeObjectURL(u);
+   const urls=[],layer=document.createElement('div');layer.className='print-raster932';
+   const ready=[];
+   for(const im of images){
+    const url=URL.createObjectURL(new Blob([im.bytes],{type:'image/jpeg'}));urls.push(url);
+    const img=document.createElement('img');img.alt='صفحة أسعار A4';
+    ready.push(new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('تعذر تجهيز صفحة الطباعة'));img.src=url}));
+    layer.appendChild(img);
+   }
+   window.__pricePrintURLs932=urls;document.body.appendChild(layer);
+   await Promise.all(ready);
+   document.body.classList.add('print-ready932');
+   say('صفحات A4 جاهزة. لو لم تفتح نافذة الطباعة اضغط طباعة A4 مرة أخرى.');
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   window.print();return;
+  }
   const blob=buildRasterPDF931(images),url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;a.download=filename;a.textContent='تنزيل PDF';a.className='pdf-download931';
   if(status){status.replaceChildren(document.createTextNode('الملف جاهز ('+pages.length+' صفحة). '));status.appendChild(a)}else document.body.appendChild(a);
   a.click();setTimeout(()=>URL.revokeObjectURL(url),600000);
- }catch(e){say('تعذر إنشاء PDF: '+(e.message||e)+'؛ يمكنك استخدام طباعة A4 ثم حفظ PDF.')}
+ }catch(e){say('تعذر تجهيز '+(mode==='print'?'الطباعة':'PDF')+': '+(e.message||e))}
  finally{if(canvas){canvas.width=1;canvas.height=1}window.__customerPDFBusy931=false;if(button)button.disabled=false}
 }
 
@@ -4385,7 +4406,7 @@ function buildProductPricesPreview929(rows){
  const cards=rows.map((r,i)=>`<article class="mobile-price-card931"><div class="mobile-price-title931"><span>${i+1}</span><strong>${esc(r.name)}</strong></div><div class="mobile-price-details931"><div><small>الكود</small><b dir="ltr">${esc(r.code||'—')}</b></div><div><small>سعر البيع</small><b>${reportPriceLabel928(r)}</b></div></div></article>`).join('');
 
  const file='قائمة_أسعار_المنتجات_'+dateStr(new Date())+'.pdf';
- return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قائمة أسعار المنتجات</title>
+ return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="color-scheme" content="only light"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قائمة أسعار المنتجات</title>
  <style>
  *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}html{color-scheme:only light;forced-color-adjust:none}
  @page{size:A4 portrait;margin:12mm}
@@ -4401,12 +4422,12 @@ function buildProductPricesPreview929(rows){
  th,tfoot td{background:#dce7ed;font-weight:bold}
  tbody tr:nth-child(even) td{background:#f2f6f8}
  thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
- .mobile-prices931{display:none}
+ .mobile-prices931,.print-raster932{display:none}
  @media screen and (max-width:700px){
   #report-content{width:calc(100% - 16px);margin:8px auto;padding:12px;overflow:visible}
   .report-wide927{display:none}
   .mobile-prices931{display:grid;gap:12px}
-  .mobile-price-card931{background:#fff;color:#172f3e;border:1px solid #8097a5;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+  .mobile-price-card931{background:#fff!important;color:#111!important;border:1px solid #8097a5;border-radius:12px;padding:14px;overflow-wrap:anywhere}
   .mobile-price-title931{display:flex;gap:10px;align-items:baseline;font-size:19px;line-height:1.6}
   .mobile-price-title931 span{font-size:15px;color:#35566c}
   .mobile-price-details931{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;border-top:1px solid #d0dce4;margin-top:10px;padding-top:10px}
@@ -4419,14 +4440,24 @@ function buildProductPricesPreview929(rows){
  .pdf-sheet928 .header{margin:0 0 5mm;padding:0 0 4mm}.pdf-sheet928 .header h1{font-size:28px}
  .pdf-sheet928 th,.pdf-sheet928 td{padding:13px 10px;font-size:18px;line-height:1.65}
  .pdf-footer928{text-align:center;font-size:12px;padding:3mm 0 0}
- @media print{body{background:white;color:black}.mobile-prices931{display:none!important}.report-wide927{display:block!important}.toolbar{display:none!important}#report-content{width:100%;margin:0;padding:0;overflow:visible}th,td{padding:13px 10px;font-size:18px;line-height:1.65}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pdf-sheet928{display:none!important}}
+ @media print{
+ @page{size:A4 portrait;margin:0}
+ html,body{background:#fff!important;color:#000!important;color-scheme:only light!important;forced-color-adjust:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;margin:0!important;padding:0!important}
+ #report-content,#report-content *{color:#111!important;forced-color-adjust:none!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ #report-content{background:#fff!important}
+ body.print-ready932 > :not(.print-raster932){display:none!important}
+ body.print-ready932 .print-raster932{display:block!important;background:#fff!important}
+ .print-raster932 img{display:block!important;width:210mm!important;height:296.7mm!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;filter:none!important;break-after:page;page-break-after:always;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .print-raster932 img:last-child{break-after:auto;page-break-after:auto}
+ .mobile-prices931{display:none!important}.report-wide927{display:block!important}.toolbar{display:none!important}#report-content{width:100%;margin:0;padding:0;overflow:visible}th,td{padding:13px 10px;font-size:18px;line-height:1.65;border-color:#404040!important}th,tfoot td{background:#e9edf0!important}tbody tr:nth-child(even) td{background:#f8f8f8!important}tbody tr:nth-child(odd) td{background:#fff!important}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pdf-sheet928{display:none!important}}
  </style></head><body>
- <div class="toolbar"><button onclick="window.print()">طباعة A4</button><button id="report-pdf-button928" onclick="savePrices929()">حفظ PDF</button><span id="report-pdf-status928" role="status"></span></div>
+ <div class="toolbar"><button onclick="printPrices932()">طباعة A4</button><button id="report-pdf-button928" onclick="savePrices929()">حفظ PDF</button><span id="report-pdf-status928" role="status"></span></div>
  <div id="report-content"><div class="header"><h1>أبو يونس</h1><div class="shop-row"><div><p>الإدارة: علاء اسامة</p><p>الهاتف: 01009253287 - 01114660510</p></div><p>العنوان: تلبنت قيصر بجوار مسجد سعد رسلان</p></div><div class="title">قائمة أسعار المنتجات</div><p>التاريخ: ${esc(new Date().toLocaleDateString('ar-EG'))}</p></div>
  <div class="report-wide927"><table class="print-grid"><colgroup><col style="width:7%"><col style="width:18%"><col style="width:49%"><col style="width:26%"></colgroup><thead><tr><th>م</th><th>الكود</th><th>اسم المنتج</th><th>سعر البيع</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">عدد المنتجات: ${rows.length}</td></tr></tfoot></table></div><div class="mobile-prices931">${cards}</div></div>
  <script>${buildRasterPDF931.toString()}
  ${downloadCustomerPDF931.toString()}
   function savePrices929(){return downloadCustomerPDF931(${JSON.stringify(file).replace(/</g,'\u003c')})}
+   function printPrices932(){return downloadCustomerPDF931(${JSON.stringify(file).replace(/</g,'\u003c')},'print')}
  <\/script></body></html>`;
 }
 function exportProductPrices929(mode){
@@ -4437,7 +4468,7 @@ function exportProductPrices929(mode){
  if(!w)return toast('يرجى السماح بفتح النوافذ المنبثقة',true);
  try{
   w.document.open();w.document.write(buildProductPricesPreview929(rows));w.document.close();
-  if(mode==='print'){try{w.focus()}catch{}w.print()}else if(mode==='pdf'){w.savePrices929()}
+  if(mode==='print'){try{w.focus()}catch{}w.printPrices932()}else if(mode==='pdf'){w.savePrices929()}
  }catch(e){try{w.close()}catch{}errH(e)}
 }
 function reportSalePrices928(name){
